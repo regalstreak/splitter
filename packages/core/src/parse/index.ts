@@ -72,11 +72,13 @@ const STOP = String.raw`(?=\s+(?:on|dated|via|using|for|with|at\s+\d|ref|txn|tra
 
 const MERCHANT_PATTERNS: { re: RegExp; group: number; vpaGroup?: number }[] = [
   { re: /merchant(?: name)?\s*[:\-]\s*([^\n]+?)(?=\s+(?:axis bank|card|date|amount|available|on)\b|\s*\n|$)/i, group: 1 },
-  { re: /(?:to|by|from)\s+VPA\s+(\S+?)\s+([A-Za-z][A-Za-z0-9 .&'_-]{1,60}?)\s+on\b/i, group: 2, vpaGroup: 1 },
-  { re: /(?:to|by|from)\s+VPA\s+(\S+)/i, group: 1, vpaGroup: 1 },
+  { re: /(?:to|towards|by|from)\s+VPA\s+(\S+?)\s+\(([^)]{2,60})\)/i, group: 2, vpaGroup: 1 },
+  { re: /(?:to|towards|by|from)\s+VPA\s+(\S+?)\s+([A-Za-z][A-Za-z0-9 .&'_-]{1,60}?)\s+on\b/i, group: 2, vpaGroup: 1 },
+  { re: /(?:to|towards|by|from)\s+VPA\s+(\S+)/i, group: 1, vpaGroup: 1 },
+  { re: /credited to (?:the )?(?:account|a\/c) ending\s+[x*•]*(\d{3,6})/i, group: 1 },
   { re: new RegExp(String.raw`\bat\s+(?!\d)([A-Za-z0-9*][^\n]{1,60}?)${STOP}`, 'i'), group: 1 },
   { re: /UPI\/(?:P2[AMP]\/)?\d{6,}\/([^/\n]+?)(?=\/|\.\s|\s{2,}|\n|$)/i, group: 1 },
-  { re: /\bInfo:?\s*([^\n;]+?)(?=\.\s|\.?$|\n|;)/i, group: 1 },
+  { re: /\bInfo\b\s*:?\s*([^\n;]+?)(?=\.\s|\.?$|\n|;)/i, group: 1 },
   { re: new RegExp(String.raw`\btowards\s+([^\n]{2,60}?)${STOP}`, 'i'), group: 1 },
   { re: /;\s*([A-Za-z][A-Za-z .&'-]{1,60}?)\s+credited\b/i, group: 1 },
   { re: /\btrf to\s+([^\n]{2,60}?)(?=\s+Ref|\s*\.|\n|$)/i, group: 1 },
@@ -92,6 +94,7 @@ const cleanMerchant = (raw: string) => {
   }
   let s = raw
     .replace(/\s+/g, ' ')
+    .replace(/^(?:PYU|PAYU|RSP|RAZ|RAZORPAY|CAS|CCA|BDK|PG|SQ|TST|PP|PTM|PAYTM|PHONEPE|IND|CASHFREE|CF|EBS|JUSPAY|BILLDESK|AMZ|GPAY)\s*\*\s*/i, '')
     .replace(/^(?:UPI|POS|ECOM|IMPS|NEFT|ACH|BIL|MB|IB)[-/ ]+/i, '')
     .replace(/\s*\*+\s*/g, ' ')
     .replace(/\b\d{8,}\b/g, ' ')
@@ -169,12 +172,15 @@ const findChannel = (text: string): Channel => {
 }
 
 export const parseTransactionEmail = (email: EmailInput): ParsedTxn | null => {
-  const body = email.text?.trim() ? email.text : email.html ? htmlToText(email.html) : ''
-  const text = normalize(`${body}`).slice(0, 4000)
+  const textPart = email.text?.trim() ?? ''
+  const noisy = !textPart || /@media|\{[^}]*:[^}]*\}|<\/?[a-z]+/i.test(textPart)
+  const body = noisy && email.html ? htmlToText(email.html) : textPart
+  const text = normalize(body.replace(/\uFFFD/g, ' ')).slice(0, 4000)
   const haystack = `${email.subject}\n${text}`
   if (!text) return null
-  if (NOT_A_TXN.test(haystack) && !/\b(has been|is|was) (debited|credited)\b|\bspent\b/i.test(text)) return null
-  if (/\bOTP\b|declined|\bfailed\b|unsuccessful/i.test(haystack)) return null
+  const head = `${email.subject}\n${text.slice(0, 450)}`
+  if (NOT_A_TXN.test(head) && !/\b(has been|is|was) (debited|credited)\b|\bspent\b|transaction amount/i.test(head)) return null
+  if (/\bOTP\b|declined|\bfailed\b|unsuccessful/i.test(head)) return null
 
   const amount = findAmount(text) ?? findAmount(email.subject)
   if (!amount) return null
@@ -204,15 +210,23 @@ export const parseTransactionEmail = (email: EmailInput): ParsedTxn | null => {
     const candidate = cleanMerchant(m[p.group]!)
     if (candidate.length < 2 || /^(rs|inr|your|the|a\/c|account)$/i.test(candidate)) continue
     if (/^(?:rs\.?|inr|₹)\s*\d/i.test(candidate)) continue
-    merchant = candidate
+    if (/@[a-z0-9-]+\.[a-z]/i.test(candidate)) continue // an email address, not a merchant
+    if (/^(inform|you\b|your\b|we\b|dear\b|the account|this\b|our\b|view in|click|sbm bank|hdfc bank|axis bank)/i.test(candidate)) continue
+    merchant = /^\d{3,6}$/.test(candidate) ? `A/c ••${candidate.slice(-4)}` : candidate
     if (p.vpaGroup) vpa = m[p.vpaGroup]
     break
   }
   if (!vpa) vpa = VPA_RE.exec(text)?.[1]
   if (!merchant) merchant = vpa ? cleanMerchant(vpa) : 'Unknown'
+  if (/Int\.?\s*Pd\b|interest (paid|credited)/i.test(text)) merchant = 'Interest'
   merchant = prettyName(merchant).slice(0, 60)
 
-  const p2p = channel === 'upi' || channel === 'imps' || channel === 'neft' ? isPersonName(merchant, vpa) || /\bP2P\b|\bP2A\b/.test(text) : false
+  const p2p =
+    channel === 'upi' || channel === 'imps' || channel === 'neft'
+      ? isPersonName(merchant, vpa) || /\bP2P\b|\bP2A\b/.test(text) || merchant.startsWith('A/c ••')
+      : false
+
+  if (direction === 'credit' && isCard && !/refund|revers|cashback/i.test(text) && (merchant === 'Unknown' || /bank|card/i.test(merchant))) merchant = 'Card payment received'
 
   const found = findDate(text)
   const occurredAt = found !== null && Math.abs(found - email.date) < 45 * 864e5 ? found : email.date
@@ -235,7 +249,8 @@ export const parseTransactionEmail = (email: EmailInput): ParsedTxn | null => {
     channel,
     occurredAt,
     reference,
-    category: categorize(merchant, { isPersonToPerson: p2p, direction }),
+    // money into a card is a bill payment, not income
+    category: direction === 'credit' && isCard && !/refund|revers|cashback/i.test(text) ? 'card_payment' : categorize(merchant, { isPersonToPerson: p2p, direction }),
     parser: `rules:${bankShort.toLowerCase()}`,
   }
 }

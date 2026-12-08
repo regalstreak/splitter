@@ -119,6 +119,41 @@ const CASES: Case[] = [
     expect: { amount: 89900, direction: 'credit' },
   },
   {
+    name: 'HDFC credit card (2026 format, gateway prefix)',
+    from: 'HDFC Bank InstaAlerts <alerts@hdfcbank.bank.in>',
+    subject: 'Rs.245.00 debited via Credit Card **9921',
+    text: 'Dear Customer, Greetings from HDFC Bank! Rs.245.00 is debited from your HDFC Bank Credit Card ending 9921 towards PYU*Swiggy Food on 12 Nov, 2026 at 01:34:21. To know your available balance, outstanding amount and transactions in detail, please visit MyCards: https://mycards.hdfc.bank.in If you did not authorize this transaction, please report it immediately.',
+    expect: { amount: 24500, direction: 'debit', merchant: 'Swiggy Food', last4: '9921', category: 'food_delivery', channel: 'card' },
+  },
+  {
+    name: 'HDFC UPI (2026 format, name in parentheses)',
+    from: 'alerts@hdfcbank.bank.in',
+    subject: '❗ You have done a UPI txn. Check details!',
+    text: "Dear Customer, Greetings from HDFC Bank! Rs.45.00 is debited from your account ending 2155 towards VPA ******1234@ybl (MATHAJI STORE 2) on 17-11-26. UPI transaction reference no.: 634512340000. If you did not authorize this transaction, please report it immediately at: a. When in India (Toll free): 1800 202 6161 c. Or SMS 'BLOCK UPI' to 7308080808.",
+    expect: { amount: 4500, direction: 'debit', merchant: 'Mathaji Store 2', channel: 'upi', last4: '2155', reference: '634512340000' },
+  },
+  {
+    name: 'HDFC UPI to a person (2026 format)',
+    from: 'alerts@hdfcbank.bank.in',
+    subject: '❗ You have done a UPI txn. Check details!',
+    text: 'Dear Customer, Greetings from HDFC Bank! Rs.500.00 is debited from your account ending 2155 towards VPA rahul.s@okaxis (RAHUL SHARMA) on 17-11-26. UPI transaction reference no.: 634512340001.',
+    expect: { amount: 50000, merchant: 'Rahul Sharma', isPersonToPerson: true, category: 'transfers' },
+  },
+  {
+    name: 'HDFC IMPS account transfer (HTML-only 2026)',
+    from: 'alerts@hdfcbank.bank.in',
+    subject: 'View: Account update for your HDFC Bank A/c',
+    text: 'Dear Customer, Greetings from HDFC Bank! INR 37,500.00 has been debited from your account ending xxxxxxxxxx2155 on 01-11-26 and credited to the account ending xxxxxxxxxx9884 via IMPS. IMPS Reference No: 630512345678 Available Balance: INR 2,14,071.12 Did you know? You can pay your utility bills automatically using BillPay, apply now for offers.',
+    expect: { amount: 3750000, direction: 'debit', merchant: 'A/c ••9884', isPersonToPerson: true, category: 'transfers', last4: '2155' },
+  },
+  {
+    name: 'Axis alert with a promo footer is still a transaction',
+    from: 'alerts@axis.bank.in',
+    subject: 'INR 322 spent on credit card no. XX7507',
+    text: "Dear Neil, Here's the summary of your Axis Bank Credit Card Transaction: Transaction Amount: INR 322 Merchant Name: SWIGGY Axis Bank Credit Card No. XX7507 Date & Time: 14-11-2026, 20:11:45 IST Available Limit*: INR 1,40,000.00. Exclusive offer: apply now for a personal loan, you are eligible!",
+    expect: { amount: 32200, merchant: 'Swiggy', category: 'food_delivery' },
+  },
+  {
     name: 'OTP is ignored',
     from: 'alerts@hdfcbank.net',
     subject: 'OTP for transaction',
@@ -160,6 +195,17 @@ describe('parseTransactionEmail', () => {
   it('extracts the transaction time in IST', () => {
     const r = parseTransactionEmail({ from: 'alerts@hdfcbank.net', subject: '', text: CASES[0]!.text, date: DATE })
     expect(new Date(r!.occurredAt).toISOString()).toBe('2026-12-05T15:44:03.000Z')
+  })
+
+  it('prefers the HTML part when the text part is CSS soup (Axis 2026)', () => {
+    const r = parseTransactionEmail({
+      from: 'alerts@axis.bank.in',
+      subject: 'INR 134 spent on credit card no. XX7507',
+      text: "Untitled 29-10-2026 Dear Neil, Here's the summary of your Axis Bank Credit Card Transaction: @media screen and (min-width: 600px) { .flex-container { display: flex !important; } }",
+      html: '<html><head><style>@media screen { .x { display: flex } }</style></head><body><p>Dear Neil, Here\'s the summary of your Axis Bank Credit Card Transaction:</p><table><tr><td>Transaction Amount:</td><td>INR\uFFFD134.00</td></tr><tr><td>Merchant Name:</td><td>SWISH</td></tr><tr><td>Axis Bank Credit Card No.</td><td>XX7507</td></tr><tr><td>Date &amp; Time:</td><td>29-11-2026, 17:00:02 IST</td></tr></table></body></html>',
+      date: DATE,
+    })
+    expect(r).toMatchObject({ amount: 13400, merchant: 'Swish', category: 'groceries', direction: 'debit' })
   })
 
   it('parses HTML-only emails', () => {

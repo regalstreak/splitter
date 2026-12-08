@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { formatMoney, type FormatOptions } from '@splitter/core'
 import { router } from 'expo-router'
 import { useEffect, type ReactNode } from 'react'
-import { ScrollView, View, type ScrollViewProps, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
+import { Platform, ScrollView, View, type ScrollViewProps, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import Animated, { FadeInUp, FadeOutUp, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { create } from 'zustand'
@@ -58,7 +58,8 @@ export const Header = ({ title, right, onBack, modal }: { title?: string; right?
   return (
     <View
       style={{
-        paddingTop: modal ? 14 : insets.top + 4,
+        // iOS modals are page sheets (below the status bar); Android modals are full-screen
+        paddingTop: modal && Platform.OS === 'ios' ? 14 : insets.top + 4,
         paddingHorizontal: 16,
         paddingBottom: 8,
         flexDirection: 'row',

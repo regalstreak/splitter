@@ -33,7 +33,7 @@ export const htmlToText = (html: string): string =>
 
 export const normalize = (text: string) =>
   text
-    .replace(/\u00a0/g, ' ')
+    .replace(/[\u00a0\u2007\u202f\uFFFD]/g, ' ')
     .replace(/[ \t]+/g, ' ')
     .replace(/\s*\n\s*/g, '\n')
     .replace(/\n{2,}/g, '\n')
