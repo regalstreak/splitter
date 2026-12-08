@@ -52,6 +52,18 @@ const Settle = ({ id }: { id: string }) => {
   }, [pick?.from, pick?.to]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const nameOf = (mid: string) => (mid === me ? 'You' : (members.find((m) => m.id === mid)?.name ?? '?'))
+  const realName = (mid: string) => members.find((m) => m.id === mid)?.name ?? '?'
+  const [dirty, setDirty] = useState(false)
+  const onKey = (v: string) => {
+    // first key replaces the suggested amount
+    if (!dirty) {
+      setDirty(true)
+      const typed = v.slice(amount.length)
+      setAmount(v.length < amount.length ? v : typed === '.' ? '0.' : typed)
+      return
+    }
+    setAmount(v)
+  }
   const minor = parseAmount(amount, currency) ?? 0
   const payee = members.find((m) => m.id === pick?.to)
   const iPay = pick?.from === me
@@ -106,7 +118,7 @@ const Settle = ({ id }: { id: string }) => {
                   accessibilityLabel={nameOf(other)}
                   style={{ padding: 12, borderRadius: radius.md, backgroundColor: active ? t.surface3 : t.surface, borderWidth: 1, borderColor: active ? t.borderStrong : t.border, alignItems: 'center', gap: 6, width: 104 }}
                 >
-                  <Avatar name={nameOf(other)} size={36} />
+                  <Avatar name={realName(other)} size={36} />
                   <Text variant="caption" numberOfLines={1}>
                     {nameOf(other)}
                   </Text>
@@ -122,12 +134,12 @@ const Settle = ({ id }: { id: string }) => {
         <Animated.View key={`${pick.from}-${pick.to}`} entering={FadeIn} style={{ alignItems: 'center', gap: 14, paddingVertical: 10 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>
             <View style={{ alignItems: 'center', gap: 6 }}>
-              <Avatar name={nameOf(pick.from)} size={56} />
+              <Avatar name={realName(pick.from)} size={56} />
               <Text variant="label">{nameOf(pick.from)}</Text>
             </View>
             <Text style={{ fontSize: 24, color: t.textTertiary }}>→</Text>
             <View style={{ alignItems: 'center', gap: 6 }}>
-              <Avatar name={nameOf(pick.to)} size={56} />
+              <Avatar name={realName(pick.to)} size={56} />
               <Text variant="label">{nameOf(pick.to)}</Text>
             </View>
           </View>
@@ -135,7 +147,7 @@ const Settle = ({ id }: { id: string }) => {
             {formatMoney(minor, currency)}
           </Text>
         </Animated.View>
-        <Keypad value={amount} onChange={setAmount} />
+        <Keypad value={amount} onChange={onKey} />
       </ScrollView>
       <View style={{ paddingHorizontal: 20, paddingBottom: Math.max(insets.bottom, 16), paddingTop: 10, gap: 10 }}>
         {iPay && payee?.upiVpa && currency === 'INR' ? (

@@ -55,7 +55,8 @@ const SwipeCard = ({ txn, suggestion, onSplit, onPersonal }: { txn: Txn; suggest
 
   return (
     <GestureDetector gesture={pan}>
-      <Animated.View entering={ZoomIn.springify().damping(16)} style={[{ width: '100%' }, style]}>
+      <Animated.View entering={ZoomIn.springify().damping(16)} style={{ width: '100%' }}>
+       <Animated.View style={style}>
         <View style={{ borderRadius: radius.xl, backgroundColor: t.surface, borderWidth: 1, borderColor: t.borderStrong, padding: 24, gap: 20, minHeight: 360, justifyContent: 'space-between' }}>
           <Animated.View style={[{ position: 'absolute', top: 24, left: 24, zIndex: 2 }, splitHint]}>
             <Badge label={suggestion ? `SPLIT · ${suggestion.groupName}` : 'SPLIT'} tone="accent" />
@@ -86,6 +87,7 @@ const SwipeCard = ({ txn, suggestion, onSplit, onPersonal }: { txn: Txn; suggest
             </Text>
           </View>
         </View>
+       </Animated.View>
       </Animated.View>
     </GestureDetector>
   )

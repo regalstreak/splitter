@@ -104,3 +104,15 @@ describe('upi', () => {
     )
   })
 })
+
+import { categorize } from '../src/index.ts'
+describe('categorize', () => {
+  it('handles merchants and typed descriptions', () => {
+    expect(categorize('SWIGGY')).toBe('food_delivery')
+    expect(categorize('Groceries offline')).toBe('groceries')
+    expect(categorize('Dinner at Toit')).toBe('eating_out')
+    expect(categorize('Cab to airport')).toBe('transport')
+    expect(categorize('Electricity bill')).toBe('bills')
+    expect(categorize('Rahul Sharma', { isPersonToPerson: true })).toBe('transfers')
+  })
+})

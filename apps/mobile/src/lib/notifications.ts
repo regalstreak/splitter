@@ -3,7 +3,7 @@ import Constants from 'expo-constants'
 import * as Device from 'expo-device'
 import * as Notifications from 'expo-notifications'
 import { router } from 'expo-router'
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 import { AppState, Platform } from 'react-native'
 
 import { toast } from '../ui/layout.tsx'
@@ -70,6 +70,19 @@ export const registerForPush = async (ask: boolean): Promise<PushRegistration> =
   }
 }
 
+/** Navigation from a cold start can fire before the navigator mounts; wait for it. */
+const navigate = (href: string) => {
+  let tries = 0
+  const go = () => {
+    try {
+      router.push(href as never)
+    } catch {
+      if (tries++ < 20) setTimeout(go, 150)
+    }
+  }
+  setTimeout(go, 350)
+}
+
 type TxnPayload = { type: 'txn'; txn: InboxTxn; suggestion?: { groupId: string; groupName: string } | null }
 
 const handleResponse = async (response: Notifications.NotificationResponse) => {
@@ -86,10 +99,10 @@ const handleResponse = async (response: Notifications.NotificationResponse) => {
       try {
         const r = await splitTxnEqually({ ...txn, category: txn.category }, data.suggestion.groupId)
         toast(`Split with ${r.groupName} · your share ${formatMoney(r.myShare, txn.currency)}`)
-        router.push(`/group/${data.suggestion.groupId}`)
+        navigate(`/group/${data.suggestion.groupId}`)
       } catch (e) {
         toast((e as Error).message, 'alert-circle')
-        router.push(`/expense/new?txnId=${txn.id}`)
+        navigate(`/expense/new?txnId=${txn.id}`)
       }
       return
     }
@@ -97,30 +110,55 @@ const handleResponse = async (response: Notifications.NotificationResponse) => {
       setTxnStatus(userStore, txn.id, 'personal')
       return
     case ACTION.settle:
-      router.push(`/txn/${txn.id}`)
+      navigate(`/txn/${txn.id}`)
       return
     case ACTION.splitCustom:
-      router.push(`/expense/new?txnId=${txn.id}`)
+      navigate(`/expense/new?txnId=${txn.id}`)
       return
     default:
-      router.push(txn.direction === 'credit' ? `/txn/${txn.id}` : '/review')
+      navigate(txn.direction === 'credit' ? `/txn/${txn.id}` : '/review')
   }
 }
 
+/**
+ * Responses are captured at module load (imported from the app entry) so cold starts from a
+ * notification tap/action are never missed, then processed once the signed-in tree is ready.
+ */
+const queue: Notifications.NotificationResponse[] = []
+const seen = new Set<string>()
+let drain: (() => void) | null = null
+const enqueue = (r: Notifications.NotificationResponse | null | undefined) => {
+  if (!r) return
+  const key = `${r.notification.request.identifier}:${r.actionIdentifier}`
+  if (seen.has(key)) return
+  seen.add(key)
+  queue.push(r)
+  drain?.()
+}
+Notifications.addNotificationResponseReceivedListener(enqueue)
+Notifications.getLastNotificationResponseAsync()
+  .then(enqueue)
+  .catch(() => {})
+
 /** Mount once when signed in: handles taps / action buttons (incl. cold start) and refreshes the inbox. */
 export const useNotificationRouting = () => {
-  const handled = useRef(new Set<string>())
   const last = Notifications.useLastNotificationResponse()
+  useEffect(() => enqueue(last), [last])
 
   useEffect(() => {
-    if (!last) return
-    const key = `${last.notification.request.identifier}:${last.actionIdentifier}`
-    if (handled.current.has(key)) return
-    handled.current.add(key)
-    handleResponse(last)
-      .catch((e) => console.warn('notification action failed', e))
-      .finally(() => Notifications.clearLastNotificationResponse())
-  }, [last])
+    drain = () => {
+      while (queue.length) {
+        const r = queue.shift()!
+        handleResponse(r)
+          .catch((e) => console.warn('notification action failed', e))
+          .finally(() => Notifications.clearLastNotificationResponse())
+      }
+    }
+    drain()
+    return () => {
+      drain = null
+    }
+  }, [])
 
   useEffect(() => {
     const received = Notifications.addNotificationReceivedListener(() => {

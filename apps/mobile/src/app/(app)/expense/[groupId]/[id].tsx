@@ -69,7 +69,7 @@ const ExpenseDetail = ({ groupId, id }: { groupId: string; id: string }) => {
           <View key={p.id}>
             {i > 0 ? <Divider inset={50} /> : null}
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 }}>
-              <Avatar name={nameOf(p.memberId)} size={36} />
+              <Avatar name={members.find((m) => m.id === p.memberId)?.name ?? "?"} size={36} />
               <Text variant="bodyStrong" style={{ flex: 1 }}>
                 {nameOf(p.memberId)}
               </Text>
@@ -85,7 +85,7 @@ const ExpenseDetail = ({ groupId, id }: { groupId: string; id: string }) => {
           <View key={s.id}>
             {i > 0 ? <Divider inset={50} /> : null}
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 }}>
-              <Avatar name={nameOf(s.memberId)} size={36} />
+              <Avatar name={members.find((m) => m.id === s.memberId)?.name ?? "?"} size={36} />
               <View style={{ flex: 1 }}>
                 <Text variant="bodyStrong">{nameOf(s.memberId)}</Text>
                 {s.weight !== null ? (

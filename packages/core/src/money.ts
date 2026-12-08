@@ -91,7 +91,6 @@ const compactNumber = (major: number, indian: boolean): string | null => {
   if (indian) {
     if (major >= 1e7) return `${fmt(major / 1e7)}Cr`
     if (major >= 1e5) return `${fmt(major / 1e5)}L`
-    if (major >= 1e3) return `${fmt(major / 1e3)}K`
     return null
   }
   if (major >= 1e9) return `${fmt(major / 1e9)}B`

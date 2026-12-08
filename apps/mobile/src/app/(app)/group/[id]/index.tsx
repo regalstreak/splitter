@@ -14,7 +14,7 @@ import { useGroupSummary } from '../../../../lib/hub.tsx'
 import { useGroupStore } from '../../../../lib/stores.ts'
 import { useTheme } from '../../../../theme/index.tsx'
 import { Header, Money, Screen } from '../../../../ui/layout.tsx'
-import { Avatar, AvatarStack, Button, Card, Divider, Empty, IconBubble, Segmented, Tap, Text } from '../../../../ui/primitives.tsx'
+import { Avatar, AvatarStack, Button, Card, Divider, Empty, IconBubble, IconButton, Segmented, Tap, Text } from '../../../../ui/primitives.tsx'
 
 const expenses$ = queryDb(groupTables.expenses.where({ deletedAt: null }).orderBy('spentAt', 'desc'), { label: 'groupExpenses' })
 const splits$ = queryDb(groupTables.splits, { label: 'groupSplits' })
@@ -77,7 +77,7 @@ const GroupDetail = ({ id }: { id: string }) => {
       header={
         <Header
           title=""
-          right={<Button title="" icon="settings-outline" size="sm" variant="secondary" onPress={() => router.push(`/group/${id}/settings`)} />}
+          right={<IconButton icon="settings-outline" label="Group settings" testID="group-settings" onPress={() => router.push(`/group/${id}/settings`)} />}
         />
       }
     >
@@ -102,9 +102,9 @@ const GroupDetail = ({ id }: { id: string }) => {
       </Card>
 
       <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
-        <Button testID="group-add-expense" title="Add" icon="add" size="md" style={{ flex: 1 }} onPress={() => router.push(`/expense/new?groupId=${id}`)} />
-        <Button testID="group-settle" title="Settle up" icon="swap-horizontal" size="md" variant="secondary" style={{ flex: 1 }} onPress={() => router.push(`/group/${id}/settle`)} />
-        <Button testID="group-invite" title="Invite" icon="person-add" size="md" variant="secondary" style={{ flex: 1 }} onPress={() => shareInvite(id, summary.name)} />
+        <Button testID="group-add-expense" title="Add" icon="add" size="md" style={{ flex: 1, paddingHorizontal: 8 }} onPress={() => router.push(`/expense/new?groupId=${id}`)} />
+        <Button testID="group-settle" title="Settle" icon="swap-horizontal" size="md" variant="secondary" style={{ flex: 1, paddingHorizontal: 8 }} onPress={() => router.push(`/group/${id}/settle`)} />
+        <Button testID="group-invite" title="Invite" icon="person-add" size="md" variant="secondary" style={{ flex: 1, paddingHorizontal: 8 }} onPress={() => shareInvite(id, summary.name)} />
       </View>
 
       <View style={{ marginTop: 22, marginBottom: 6 }}>
@@ -230,9 +230,9 @@ const GroupDetail = ({ id }: { id: string }) => {
               const mine = d.from === me || d.to === me
               return (
                 <Card key={`${d.from}-${d.to}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, borderColor: mine ? t.borderStrong : t.border }}>
-                  <Avatar name={nameOf(d.from)} size={34} />
+                  <Avatar name={members.find((m) => m.id === d.from)?.name ?? '?'} size={34} />
                   <Ionicons name="arrow-forward" size={16} color={t.textTertiary} />
-                  <Avatar name={nameOf(d.to)} size={34} />
+                  <Avatar name={members.find((m) => m.id === d.to)?.name ?? '?'} size={34} />
                   <View style={{ flex: 1 }}>
                     <Text variant="label" numberOfLines={1}>
                       {nameOf(d.from)} → {nameOf(d.to)}

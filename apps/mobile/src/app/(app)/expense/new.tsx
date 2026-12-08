@@ -201,8 +201,8 @@ const ExpenseForm = ({ groupId, txn, expenseId }: { groupId: string; txn: TxnLik
   const shareOf = (id: string) => preview.shares.find((s) => s.id === id)?.amount
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }} keyboardVerticalOffset={60}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 24 }}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }} keyboardVerticalOffset={Platform.OS === "ios" ? insets.top : 0}>
+      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 24 }}>
         {/* Amount */}
         <Tap onPress={() => setKeypad(true)} haptic="none" scaleTo={0.98} accessibilityLabel="Amount">
           <Animated.View style={[{ alignItems: 'center', paddingVertical: 22 }, shake.style]}>
@@ -246,7 +246,7 @@ const ExpenseForm = ({ groupId, txn, expenseId }: { groupId: string; txn: TxnLik
               </Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 6 }}>
                 {members.map((m) => (
-                  <MemberPill key={m.id} name={nameOf(m.id)} selected={payer === m.id} onPress={() => setPayer(m.id)} />
+                  <MemberPill key={m.id} name={m.name} label={nameOf(m.id)} selected={payer === m.id} onPress={() => setPayer(m.id)} />
                 ))}
               </ScrollView>
             </View>
@@ -279,7 +279,8 @@ const ExpenseForm = ({ groupId, txn, expenseId }: { groupId: string; txn: TxnLik
                           setIncluded(next)
                         }}
                         accessibilityLabel={`Include ${m.name}`}
-                        style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}
+                        containerStyle={{ flex: 1 }}
+                        style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}
                       >
                         <Ionicons name={on ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={on ? t.accent : t.textTertiary} />
                         <Avatar name={m.name} size={32} />

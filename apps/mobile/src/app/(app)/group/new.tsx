@@ -57,8 +57,8 @@ export default function NewGroup() {
   return (
     <View style={{ flex: 1 }}>
       <Header modal title="New group" />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 24 }}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }} keyboardVerticalOffset={Platform.OS === "ios" ? insets.top : 0}>
+        <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerStyle={{ padding: 20, gap: 24 }}>
           <View style={{ alignItems: 'center', gap: 16 }}>
             <Animated.View key={emoji} entering={ZoomIn.springify().damping(12)}>
               <Avatar name={name || 'G'} emoji={emoji} size={88} />

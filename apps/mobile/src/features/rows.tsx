@@ -163,7 +163,7 @@ export const ActivityRow = ({
   )
 }
 
-export const MemberPill = ({ name, selected, onPress, sub }: { name: string; selected: boolean; onPress: () => void; sub?: string }) => {
+export const MemberPill = ({ name, label, selected, onPress, sub }: { name: string; label?: string; selected: boolean; onPress: () => void; sub?: string }) => {
   const t = useTheme()
   return (
     <Tap
@@ -171,14 +171,14 @@ export const MemberPill = ({ name, selected, onPress, sub }: { name: string; sel
       haptic="select"
       scaleTo={0.94}
       accessibilityRole="button"
-      accessibilityLabel={name}
+      accessibilityLabel={label ?? name}
       style={{ alignItems: 'center', gap: 6, width: 68, opacity: selected ? 1 : 0.45 }}
     >
       <View style={{ borderRadius: 28, borderWidth: 2, borderColor: selected ? t.accent : 'transparent', padding: 2 }}>
         <Avatar name={name} size={48} />
       </View>
       <Text variant="caption" numberOfLines={1} style={{ maxWidth: 68 }}>
-        {name}
+        {label ?? name}
       </Text>
       {sub ? (
         <Text variant="caption" tone="tertiary" style={{ fontSize: 11, fontVariant: ['tabular-nums'] }}>

@@ -62,13 +62,22 @@ export const Tap = ({
   haptic = 'light',
   onPress,
   disabled,
+  containerStyle,
   ...rest
-}: Omit<PressableProps, 'style'> & { style?: StyleProp<ViewStyle>; scaleTo?: number; haptic?: 'light' | 'medium' | 'none' | 'select'; children: ReactNode }) => {
+}: Omit<PressableProps, 'style'> & {
+  style?: StyleProp<ViewStyle>
+  /** Style for the outer Pressable (use for flex sizing in rows). */
+  containerStyle?: StyleProp<ViewStyle>
+  scaleTo?: number
+  haptic?: 'light' | 'medium' | 'none' | 'select'
+  children: ReactNode
+}) => {
   const scale = useSharedValue(1)
   const animated = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }))
   return (
     <Pressable
       {...rest}
+      style={containerStyle}
       disabled={disabled}
       onPressIn={(e) => {
         scale.value = withSpring(scaleTo, { damping: 20, stiffness: 400 })

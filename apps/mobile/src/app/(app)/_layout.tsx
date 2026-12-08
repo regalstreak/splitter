@@ -1,11 +1,12 @@
 import { userEvents, userTables } from '@splitter/schema'
+import { Effect, Fiber, Stream } from 'effect'
 import * as LocalAuthentication from 'expo-local-authentication'
 import { Stack } from 'expo-router'
 import { Suspense, useEffect, useState, type ReactNode } from 'react'
 import { ActivityIndicator, AppState, View } from 'react-native'
 
 import { syncHintsWithGroups } from '../../lib/actions.ts'
-import { api } from '../../lib/api.ts'
+import { api, useOnline } from '../../lib/api.ts'
 import { GroupsHub, myGroups$, useHub } from '../../lib/hub.tsx'
 import { registerCategories, registerForPush, useNotificationRouting } from '../../lib/notifications.ts'
 import { usePrefs } from '../../lib/prefs.ts'
@@ -57,6 +58,19 @@ const SignedIn = ({ children }: { children: ReactNode }) => {
   }, [loadedCount])
 
   useNotificationRouting()
+
+  // Offline pill: follow the sync connection of the user store (works without any API calls).
+  useEffect(() => {
+    const fiber = Effect.runFork(
+      userStore.networkStatus.changes.pipe(
+        Stream.tap((s) => Effect.sync(() => useOnline.setState({ online: s.isConnected }))),
+        Stream.runDrain,
+      ),
+    )
+    return () => {
+      Effect.runFork(Fiber.interrupt(fiber))
+    }
+  }, [userStore])
 
   return (
     <>
