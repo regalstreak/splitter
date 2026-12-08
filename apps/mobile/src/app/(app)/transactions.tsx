@@ -70,7 +70,7 @@ export default function Transactions() {
         data={items}
         keyExtractor={(i) => i.key}
         contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 60 }}
-        ListEmptyComponent={<Empty emoji="🔎" title="No transactions" body={q ? 'Try a different search.' : 'Connect your mail or add a spend manually.'} />}
+        ListEmptyComponent={<Empty title="No transactions" body={q ? 'Try a different search.' : 'Connect your mail or add a spend manually.'} />}
         renderItem={({ item }) =>
           item.kind === 'day' ? (
             <DayHeader at={item.at} />

@@ -8,9 +8,9 @@ import * as Haptics from 'expo-haptics'
 
 import { dayLabel, relative, time } from '../lib/dates.ts'
 import { usePrefs } from '../lib/prefs.ts'
-import { radius, useTheme } from '../theme/index.tsx'
+import { fonts, radius, useTheme } from '../theme/index.tsx'
 import { Money } from '../ui/layout.tsx'
-import { Avatar, Badge, IconBubble, Tap, Text } from '../ui/primitives.tsx'
+import { Avatar, Badge, Tap, Text, Tile } from '../ui/primitives.tsx'
 
 const STATUS: Record<string, { label: string; tone: 'neutral' | 'positive' | 'negative' | 'accent' } | undefined> = {
   new: { label: 'Review', tone: 'accent' },
@@ -27,19 +27,19 @@ export const TxnRow = ({ txn, onSplit, onPersonal }: { txn: Txn; onSplit?: () =>
   const row = (
     <Tap testID={`txn-${txn.id}`} onPress={() => router.push(`/txn/${txn.id}`)} scaleTo={0.985} haptic="none" accessibilityRole="button" accessibilityLabel={`${txn.merchant} ${formatMoney(txn.amount, txn.currency)}`}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 11, backgroundColor: t.bg }}>
-        <IconBubble emoji={cat.emoji} color={cat.color} />
+        <Tile label={txn.merchant} />
         <View style={{ flex: 1, gap: 3 }}>
           <Text variant="bodyStrong" numberOfLines={1}>
             {txn.merchant}
           </Text>
-          <Text variant="caption" tone="tertiary" numberOfLines={1}>
-            {[txn.accountLabel, time(txn.occurredAt)].filter(Boolean).join(' · ')}
+          <Text variant="caption" tone="secondary" numberOfLines={1}>
+            {[cat.label, txn.accountLabel, time(txn.occurredAt)].filter(Boolean).join(' · ')}
           </Text>
         </View>
         <View style={{ alignItems: 'flex-end', gap: 4 }}>
-          <Money amount={txn.amount} currency={txn.currency} sign={credit} style={credit ? { color: t.positive } : undefined} />
+          <Money amount={txn.amount} currency={txn.currency} sign={credit} tone={credit ? 'accent' : 'primary'} />
           {txn.status === 'split' && txn.myShare !== null ? (
-            <Text variant="caption" tone="secondary">
+            <Text variant="caption" tone="accent">
               your share {formatMoney(txn.myShare, txn.currency)}
             </Text>
           ) : status ? (
@@ -63,14 +63,14 @@ export const TxnRow = ({ txn, onSplit, onPersonal }: { txn: Txn; onSplit?: () =>
       }}
       renderLeftActions={() => (
         <View style={{ flex: 1, backgroundColor: t.accent, borderRadius: radius.md, justifyContent: 'center', paddingLeft: 20 }}>
-          <Text variant="bodyStrong" tone="onAccent">
-            Split →
+          <Text variant="subheading" tone="onAccent">
+            Split
           </Text>
         </View>
       )}
       renderRightActions={() => (
-        <View style={{ flex: 1, backgroundColor: t.surface3, borderRadius: radius.md, justifyContent: 'center', alignItems: 'flex-end', paddingRight: 20 }}>
-          <Text variant="bodyStrong">← Personal</Text>
+        <View style={{ flex: 1, backgroundColor: t.surface2, borderRadius: radius.md, justifyContent: 'center', alignItems: 'flex-end', paddingRight: 20 }}>
+          <Text variant="subheading">Personal</Text>
         </View>
       )}
     >
@@ -80,15 +80,15 @@ export const TxnRow = ({ txn, onSplit, onPersonal }: { txn: Txn; onSplit?: () =>
 }
 
 export const DayHeader = ({ at }: { at: number }) => (
-  <Text variant="overline" tone="tertiary" style={{ marginTop: 18, marginBottom: 4 }}>
+  <Text variant="eyebrow" tone="secondary" style={{ marginTop: 24, marginBottom: 2 }}>
     {dayLabel(at)}
   </Text>
 )
 
 const ACTIVITY_ICON: Record<string, keyof typeof Ionicons.glyphMap> = {
-  group_created: 'sparkles',
+  group_created: 'flag',
   member_added: 'person-add',
-  member_joined: 'hand-left',
+  member_joined: 'person-add',
   member_removed: 'person-remove',
   expense_added: 'receipt',
   expense_updated: 'create',
@@ -127,7 +127,7 @@ export const ActivityRow = ({
       case 'member_joined':
         return `${a.title} joined`
       case 'member_removed':
-        return `${actor} removed ${name(a.subjectId)}`
+        return `${actor} removed ${name(a.subjectId) === 'You' ? 'you' : name(a.subjectId)}`
       case 'expense_added':
         return `${actor} added “${a.title}” · ${money}`
       case 'expense_updated':
@@ -136,7 +136,7 @@ export const ActivityRow = ({
         return `${actor} deleted “${a.title}”`
       case 'settlement': {
         const [from, to] = a.title.split('→') as [string, string]
-        return `${name(from)} paid ${name(to)} ${money}`
+        return `${name(from)} paid ${name(to) === 'You' ? 'you' : name(to)} ${money}`
       }
       case 'settlement_deleted':
         return `${actor} deleted a payment`
@@ -147,14 +147,17 @@ export const ActivityRow = ({
   return (
     <Tap onPress={onPress} haptic="none" scaleTo={0.99} accessibilityRole="button" accessibilityLabel={text}>
       <View style={{ flexDirection: 'row', gap: 12, paddingVertical: 10, alignItems: 'center' }}>
-        <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: t.surface2, alignItems: 'center', justifyContent: 'center' }}>
-          <Ionicons name={ACTIVITY_ICON[a.kind] ?? 'ellipse'} size={17} color={t.textSecondary} />
+        <View>
+          <Avatar name={members.find((m) => m.id === a.actor)?.name ?? actor} size={36} active={a.actor === myMemberId} />
+          <View style={{ position: 'absolute', right: -3, bottom: -3, width: 18, height: 18, borderRadius: 9, backgroundColor: t.bg, alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name={ACTIVITY_ICON[a.kind] ?? 'ellipse'} size={11} color={t.accent} />
+          </View>
         </View>
         <View style={{ flex: 1, gap: 2 }}>
           <Text variant="label" numberOfLines={2}>
             {text}
           </Text>
-          <Text variant="caption" tone="tertiary">
+          <Text variant="caption" tone="secondary">
             {[groupName, relative(a.at)].filter(Boolean).join(' · ')}
           </Text>
         </View>
@@ -172,16 +175,14 @@ export const MemberPill = ({ name, label, selected, onPress, sub }: { name: stri
       scaleTo={0.94}
       accessibilityRole="button"
       accessibilityLabel={label ?? name}
-      style={{ alignItems: 'center', gap: 6, width: 68, opacity: selected ? 1 : 0.45 }}
+      style={{ alignItems: 'center', gap: 6, width: 68, opacity: selected ? 1 : 0.5 }}
     >
-      <View style={{ borderRadius: 28, borderWidth: 2, borderColor: selected ? t.accent : 'transparent', padding: 2 }}>
-        <Avatar name={name} size={48} />
-      </View>
+      <Avatar name={name} size={52} active={selected} />
       <Text variant="caption" numberOfLines={1} style={{ maxWidth: 68 }}>
         {label ?? name}
       </Text>
       {sub ? (
-        <Text variant="caption" tone="tertiary" style={{ fontSize: 11, fontVariant: ['tabular-nums'] }}>
+        <Text variant="caption" tone={selected ? 'accent' : 'tertiary'} style={{ fontSize: 11.5, fontFamily: fonts.textBold, fontVariant: ['tabular-nums'] }}>
           {sub}
         </Text>
       ) : null}

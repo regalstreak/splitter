@@ -1,20 +1,22 @@
-import { Ionicons } from '@expo/vector-icons'
 import { queryDb } from '@livestore/livestore'
 import { categoryOf, formatMoney } from '@splitter/core'
 import { groupTables } from '@splitter/schema'
 import { router, useLocalSearchParams } from 'expo-router'
 import { Suspense, useMemo, useState } from 'react'
 import { ActivityIndicator, View } from 'react-native'
-import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated'
+import Animated from 'react-native-reanimated'
 
 import { ActivityRow } from '../../../../features/rows.tsx'
 import { shareInvite } from '../../../../features/invite.ts'
-import { monthKey, monthLabel, shortDate } from '../../../../lib/dates.ts'
+import { monthKey, monthLabel } from '../../../../lib/dates.ts'
 import { useGroupSummary } from '../../../../lib/hub.tsx'
+import { usePrefs } from '../../../../lib/prefs.ts'
 import { useGroupStore } from '../../../../lib/stores.ts'
-import { useTheme } from '../../../../theme/index.tsx'
+import { fonts, type KeyName } from '../../../../theme/index.tsx'
+import { GroupCover } from '../../../../ui/art.tsx'
 import { Header, Money, Screen } from '../../../../ui/layout.tsx'
-import { Avatar, AvatarStack, Button, Card, Divider, Empty, IconBubble, IconButton, Segmented, Tap, Text } from '../../../../ui/primitives.tsx'
+import { fadeBody, rise } from '../../../../ui/motion.ts'
+import { Avatar, Button, Divider, Empty, IconButton, SectionHeader, Segmented, Tap, Text } from '../../../../ui/primitives.tsx'
 
 const expenses$ = queryDb(groupTables.expenses.where({ deletedAt: null }).orderBy('spentAt', 'desc'), { label: 'groupExpenses' })
 const splits$ = queryDb(groupTables.splits, { label: 'groupSplits' })
@@ -23,25 +25,45 @@ const settlements$ = queryDb(groupTables.settlements.where({ deletedAt: null }).
 export default function GroupScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
   return (
-    <Suspense fallback={<ActivityIndicator style={{ flex: 1 }} />}>
+    <Suspense fallback={<ActivityIndicator style={{ flex: 1 }} color="#FFFFFF" />}>
       <GroupDetail id={id!} />
     </Suspense>
   )
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/** Ledger-style leading date: day in the display face, month below. */
+const DateBlock = ({ at }: { at: number }) => {
+  const d = new Date(at)
+  return (
+    <View style={{ width: 40, alignItems: 'center' }}>
+      <Text variant="heading" style={{ fontFamily: fonts.hero, fontSize: 22, lineHeight: 24 }}>
+        {d.getDate()}
+      </Text>
+      <Text variant="caption" tone="secondary" style={{ fontSize: 11.5 }}>
+        {MONTHS[d.getMonth()]}
+      </Text>
+    </View>
+  )
+}
+
+const listNames = (names: string[]) => (names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
+
 const GroupDetail = ({ id }: { id: string }) => {
-  const t = useTheme()
   const store = useGroupStore(id)
   const summary = useGroupSummary(id)
   const expenses = store.useQuery(expenses$)
   const splits = store.useQuery(splits$)
   const settlements = store.useQuery(settlements$)
+  const hide = usePrefs((s) => s.hideAmounts)
   const [tab, setTab] = useState<'expenses' | 'balances' | 'activity'>('expenses')
 
   const members = summary?.members ?? []
   const me = summary?.myMemberId ?? null
   const currency = summary?.currency ?? 'INR'
   const nameOf = (mid: string) => (mid === me ? 'You' : (members.find((m) => m.id === mid)?.name ?? 'Someone'))
+  const lower = (s: string) => (s === 'You' ? 'you' : s)
 
   const byExpense = useMemo(() => {
     const map = new Map<string, { payers: { memberId: string; amount: number }[]; myShare: number }>()
@@ -72,42 +94,58 @@ const GroupDetail = ({ id }: { id: string }) => {
 
   if (!summary) return <Header title="" />
 
+  const net = summary.myNet
+  const tone: KeyName = net > 0 ? 'lime' : net < 0 ? 'coral' : 'lilac'
+  const active = members.filter((m) => !m.removedAt)
+  const owedBy = summary.debts.filter((d) => d.to === me).map((d) => nameOf(d.from))
+  const oweTo = summary.debts.filter((d) => d.from === me).map((d) => nameOf(d.to))
+  const body =
+    net > 0 ? `${listNames(owedBy)} ${owedBy.length === 1 ? 'owes' : 'owe'} you` : net < 0 ? `You owe ${listNames(oweTo)}` : summary.totalSpend ? 'Every rupee is accounted for' : 'Add the first expense'
+
   return (
     <Screen
-      header={
-        <Header
-          title=""
-          right={<IconButton icon="settings-outline" label="Group settings" testID="group-settings" onPress={() => router.push(`/group/${id}/settings`)} />}
-        />
-      }
+      tone={tone}
+      art="arcs"
+      artHeight={400}
+      header={<Header title="" right={<IconButton icon="settings-outline" label="Group settings" testID="group-settings" onPress={() => router.push(`/group/${id}/settings`)} />} />}
     >
-      <Animated.View entering={FadeIn} style={{ alignItems: 'center', gap: 10 }}>
-        <Avatar name={summary.name} emoji={summary.emoji} size={76} />
-        <Text variant="title" style={{ textAlign: 'center' }}>
-          {summary.name}
-        </Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <AvatarStack names={members.filter((m) => !m.removedAt).map((m) => m.name)} size={22} max={6} />
+      <Animated.View entering={rise(0, 48)} style={{ alignItems: 'center', gap: 12, marginTop: 4 }}>
+        <GroupCover id={id} name={summary.name} size={84} />
+        <View style={{ alignItems: 'center', gap: 2 }}>
+          <Text variant="title" style={{ textAlign: 'center' }}>
+            {summary.name}
+          </Text>
           <Text variant="caption" tone="secondary">
-            {members.filter((m) => !m.removedAt).length} people · {formatMoney(summary.totalSpend, currency, { compact: true })} total
+            {active.length} people · {hide ? '••••' : formatMoney(summary.totalSpend, currency, { compact: true })} spent
           </Text>
         </View>
       </Animated.View>
 
-      <Card style={{ marginTop: 20, alignItems: 'center', gap: 6, backgroundColor: summary.myNet > 0 ? t.positiveSoft : summary.myNet < 0 ? t.negativeSoft : t.surface }}>
-        <Text variant="label" tone="secondary">
-          {summary.myNet === 0 ? 'You are settled up' : summary.myNet > 0 ? 'You are owed' : 'You owe'}
-        </Text>
-        <Money amount={Math.abs(summary.myNet)} currency={currency} variant="display" style={{ color: summary.myNet > 0 ? t.positive : summary.myNet < 0 ? t.negative : t.text }} />
-      </Card>
-
-      <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
-        <Button testID="group-add-expense" title="Add" icon="add" size="md" style={{ flex: 1, paddingHorizontal: 8 }} onPress={() => router.push(`/expense/new?groupId=${id}`)} />
-        <Button testID="group-settle" title="Settle" icon="swap-horizontal" size="md" variant="secondary" style={{ flex: 1, paddingHorizontal: 8 }} onPress={() => router.push(`/group/${id}/settle`)} />
-        <Button testID="group-invite" title="Invite" icon="person-add" size="md" variant="secondary" style={{ flex: 1, paddingHorizontal: 8 }} onPress={() => shareInvite(id, summary.name)} />
+      <View style={{ alignItems: 'center', marginTop: 40 }}>
+        <Animated.View entering={rise(1, 48)}>
+          <Text variant="title" tone="accent" style={{ textAlign: 'center' }}>
+            {net === 0 ? 'All square' : net > 0 ? 'You’re owed' : 'You owe'}
+          </Text>
+        </Animated.View>
+        {net !== 0 ? (
+          <Animated.View entering={rise(2, 48)}>
+            <Money amount={Math.abs(net)} currency={currency} variant="hero" tone="accent" count />
+          </Animated.View>
+        ) : null}
+        <Animated.View entering={fadeBody(800)}>
+          <Text variant="body" tone="secondary" style={{ textAlign: 'center', marginTop: 4 }}>
+            {body}
+          </Text>
+        </Animated.View>
       </View>
 
-      <View style={{ marginTop: 22, marginBottom: 6 }}>
+      <Animated.View entering={rise(3)} style={{ flexDirection: 'row', gap: 8, marginTop: 24, justifyContent: 'center' }}>
+        <Button testID="group-add-expense" title="Add expense" icon="add" size="md" onPress={() => router.push(`/expense/new?groupId=${id}`)} />
+        <Button testID="group-settle" title="Settle" size="md" variant="secondary" onPress={() => router.push(`/group/${id}/settle`)} />
+        <IconButton testID="group-invite" icon="person-add" label="Invite" size={44} tone="solid" onPress={() => shareInvite(id, summary.name)} />
+      </Animated.View>
+
+      <View style={{ marginTop: 32, marginBottom: 4 }}>
         <Segmented
           value={tab}
           onChange={setTab}
@@ -121,29 +159,27 @@ const GroupDetail = ({ id }: { id: string }) => {
 
       {tab === 'expenses' ? (
         feed.length === 0 ? (
-          <Empty emoji="🧾" title="No expenses yet" body="Add the first one — or split a card transaction from your review queue." />
+          <Empty title="No expenses yet" body="Add the first one, or split a card spend from your review queue." />
         ) : (
           feed.map((it, i) => {
             if (it.kind === 'month')
               return (
-                <Text key={it.key} variant="overline" tone="tertiary" style={{ marginTop: 18, marginBottom: 4 }}>
+                <Text key={it.key} variant="eyebrow" tone="accent" style={{ marginTop: 24, marginBottom: 4 }}>
                   {monthLabel(it.key)}
                 </Text>
               )
             if (it.kind === 'settlement') {
               const s = it.s
               return (
-                <Animated.View key={s.id} entering={FadeInDown.delay(Math.min(i, 10) * 25)}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10 }}>
-                    <View style={{ width: 42, height: 42, borderRadius: 14, backgroundColor: t.surface2, alignItems: 'center', justifyContent: 'center' }}>
-                      <Ionicons name="swap-horizontal" size={20} color={t.positive} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text variant="label">
-                        {nameOf(s.fromMember)} paid {nameOf(s.toMember)}
+                <Animated.View key={s.id} entering={rise(i)}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12 }}>
+                    <DateBlock at={s.settledAt} />
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Text variant="bodyStrong" numberOfLines={1}>
+                        {nameOf(s.fromMember)} paid {lower(nameOf(s.toMember))}
                       </Text>
-                      <Text variant="caption" tone="tertiary">
-                        {shortDate(s.settledAt)} · {s.method.toUpperCase()}
+                      <Text variant="caption" tone="secondary">
+                        Settled up · {s.method === 'upi' ? 'UPI' : s.method === 'cash' ? 'Cash' : s.method}
                       </Text>
                     </View>
                     <Money amount={s.amount} currency={s.currency} tone="secondary" />
@@ -155,32 +191,32 @@ const GroupDetail = ({ id }: { id: string }) => {
             const info = byExpense.get(e.id)
             const cat = categoryOf(e.category)
             const iPaid = info?.payers.find((p) => p.memberId === me)?.amount ?? 0
-            const net = iPaid - (info?.myShare ?? 0)
+            const mine = iPaid - (info?.myShare ?? 0)
             const payerNames = (info?.payers ?? []).map((p) => nameOf(p.memberId)).join(', ')
             return (
-              <Animated.View key={e.id} entering={FadeInDown.delay(Math.min(i, 10) * 25)}>
-                <Tap testID={`expense-${e.description}`} onPress={() => router.push(`/expense/${id}/${e.id}`)} haptic="none" scaleTo={0.985} accessibilityLabel={e.description}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10 }}>
-                    <IconBubble emoji={cat.emoji} color={cat.color} />
+              <Animated.View key={e.id} entering={rise(i)}>
+                <Tap testID={`expense-${e.description}`} onPress={() => router.push(`/expense/${id}/${e.id}`)} haptic="none" scaleTo={0.99} accessibilityLabel={e.description}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12 }}>
+                    <DateBlock at={e.spentAt} />
                     <View style={{ flex: 1, gap: 2 }}>
                       <Text variant="bodyStrong" numberOfLines={1}>
                         {e.description}
                       </Text>
-                      <Text variant="caption" tone="tertiary" numberOfLines={1}>
-                        {payerNames} paid {formatMoney(e.amount, e.currency)} · {shortDate(e.spentAt)}
+                      <Text variant="caption" tone="secondary" numberOfLines={1}>
+                        {payerNames} paid {hide ? '••••' : formatMoney(e.amount, e.currency)} · {cat.label}
                       </Text>
                     </View>
-                    <View style={{ alignItems: 'flex-end' }}>
-                      {net === 0 ? (
+                    <View style={{ alignItems: 'flex-end', gap: 1 }}>
+                      {mine === 0 ? (
                         <Text variant="caption" tone="tertiary">
                           not involved
                         </Text>
                       ) : (
                         <>
-                          <Text variant="caption" tone={net > 0 ? 'positive' : 'negative'}>
-                            {net > 0 ? 'you lent' : 'you borrowed'}
+                          <Text variant="caption" tone={mine > 0 ? 'accent' : 'secondary'}>
+                            {mine > 0 ? 'you lent' : 'you borrowed'}
                           </Text>
-                          <Money amount={Math.abs(net)} currency={e.currency} style={{ color: net > 0 ? t.positive : t.negative }} />
+                          <Money amount={Math.abs(mine)} currency={e.currency} tone={mine > 0 ? 'accent' : 'primary'} />
                         </>
                       )}
                     </View>
@@ -193,54 +229,52 @@ const GroupDetail = ({ id }: { id: string }) => {
       ) : null}
 
       {tab === 'balances' ? (
-        <View style={{ gap: 12, marginTop: 10 }}>
-          <Card style={{ paddingVertical: 4 }}>
-            {members
-              .filter((m) => !m.removedAt || (summary.withMe[m.id] ?? 0) !== 0)
-              .map((m, i) => {
-                const net = summary.debts.reduce((s, d) => s + (d.to === m.id ? d.amount : d.from === m.id ? -d.amount : 0), 0)
-                return (
-                  <View key={m.id}>
-                    {i > 0 ? <Divider inset={52} /> : null}
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 }}>
-                      <Avatar name={m.name} size={38} />
-                      <View style={{ flex: 1 }}>
-                        <Text variant="bodyStrong">{nameOf(m.id)}</Text>
-                        {m.userId ? null : (
-                          <Text variant="caption" tone="tertiary">
-                            not on Splitter yet
-                          </Text>
-                        )}
-                      </View>
-                      <Text variant="label" tone={net > 0 ? 'positive' : net < 0 ? 'negative' : 'tertiary'} style={{ fontVariant: ['tabular-nums'] }}>
-                        {net === 0 ? 'settled' : `${net > 0 ? 'gets back' : 'owes'} ${formatMoney(Math.abs(net), currency)}`}
-                      </Text>
+        <View style={{ marginTop: 12 }}>
+          {members
+            .filter((m) => !m.removedAt || (summary.withMe[m.id] ?? 0) !== 0)
+            .map((m, i) => {
+              const bal = summary.debts.reduce((s, d) => s + (d.to === m.id ? d.amount : d.from === m.id ? -d.amount : 0), 0)
+              return (
+                <Animated.View key={m.id} entering={rise(i)}>
+                  {i > 0 ? <Divider inset={54} /> : null}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12 }}>
+                    <Avatar name={m.name} size={40} />
+                    <View style={{ flex: 1 }}>
+                      <Text variant="bodyStrong">{nameOf(m.id)}</Text>
+                      {m.userId ? null : (
+                        <Text variant="caption" tone="secondary">
+                          Not on Splitter yet
+                        </Text>
+                      )}
                     </View>
+                    <Text variant="label" tone={bal > 0 ? 'accent' : bal < 0 ? 'primary' : 'tertiary'} style={{ fontVariant: ['tabular-nums'] }}>
+                      {bal === 0 ? 'settled' : `${bal > 0 ? 'gets back' : m.id === me ? 'owe' : 'owes'} ${hide ? '••••' : formatMoney(Math.abs(bal), currency)}`}
+                    </Text>
                   </View>
-                )
-              })}
-          </Card>
-          <Text variant="overline" tone="tertiary" style={{ marginTop: 8 }}>
-            {summary.simplify ? 'Suggested payments (simplified)' : 'Who owes whom'}
-          </Text>
+                </Animated.View>
+              )
+            })}
+          <SectionHeader title={summary.simplify ? 'Fewest payments to settle' : 'Who pays whom'} />
           {summary.debts.length === 0 ? (
-            <Empty emoji="🎉" title="All settled up" />
+            <Text variant="body" tone="secondary">
+              Nobody owes anybody.
+            </Text>
           ) : (
-            summary.debts.map((d) => {
+            summary.debts.map((d, i) => {
               const mine = d.from === me || d.to === me
               return (
-                <Card key={`${d.from}-${d.to}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, borderColor: mine ? t.borderStrong : t.border }}>
-                  <Avatar name={members.find((m) => m.id === d.from)?.name ?? '?'} size={34} />
-                  <Ionicons name="arrow-forward" size={16} color={t.textTertiary} />
-                  <Avatar name={members.find((m) => m.id === d.to)?.name ?? '?'} size={34} />
-                  <View style={{ flex: 1 }}>
-                    <Text variant="label" numberOfLines={1}>
-                      {nameOf(d.from)} → {nameOf(d.to)}
-                    </Text>
-                    <Money amount={d.amount} currency={currency} variant="bodyStrong" />
+                <View key={`${d.from}-${d.to}`}>
+                  {i > 0 ? <Divider /> : null}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 }}>
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Text variant="bodyStrong" numberOfLines={1}>
+                        {nameOf(d.from)} → {lower(nameOf(d.to))}
+                      </Text>
+                      <Money amount={d.amount} currency={currency} variant="subheading" tone={d.to === me ? 'accent' : 'primary'} />
+                    </View>
+                    {mine ? <Button title="Settle" size="sm" variant={d.from === me ? 'primary' : 'secondary'} onPress={() => router.push(`/group/${id}/settle?from=${d.from}&to=${d.to}&amount=${d.amount}`)} /> : null}
                   </View>
-                  {mine ? <Button title="Settle" size="sm" onPress={() => router.push(`/group/${id}/settle?from=${d.from}&to=${d.to}&amount=${d.amount}`)} /> : null}
-                </Card>
+                </View>
               )
             })
           )}
@@ -248,13 +282,15 @@ const GroupDetail = ({ id }: { id: string }) => {
       ) : null}
 
       {tab === 'activity' ? (
-        <View style={{ marginTop: 6 }}>
-          {summary.activity.map((a) => (
-            <ActivityRow key={a.id} a={a} members={members} myMemberId={me} currency={currency} />
+        <View style={{ marginTop: 8 }}>
+          {summary.activity.map((a, i) => (
+            <Animated.View key={a.id} entering={rise(i)}>
+              {i > 0 ? <Divider inset={50} /> : null}
+              <ActivityRow a={a} members={members} myMemberId={me} currency={currency} />
+            </Animated.View>
           ))}
         </View>
       ) : null}
-
     </Screen>
   )
 }

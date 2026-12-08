@@ -1,9 +1,9 @@
 import { Ionicons } from '@expo/vector-icons'
 import * as Haptics from 'expo-haptics'
 import { Pressable, Text as RNText, View } from 'react-native'
-import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated'
+import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated'
 
-import { useTheme } from '../theme/index.tsx'
+import { fonts, useTheme } from '../theme/index.tsx'
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '⌫'] as const
 
@@ -20,9 +20,8 @@ export const applyKey = (value: string, key: string): string => {
 
 const Key = ({ k, onPress }: { k: string; onPress: (k: string) => void }) => {
   const t = useTheme()
-  const scale = useSharedValue(1)
-  const bg = useSharedValue(0)
-  const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }], backgroundColor: bg.value ? t.surface2 : 'transparent' }))
+  const p = useSharedValue(0)
+  const style = useAnimatedStyle(() => ({ transform: [{ scale: 1 - p.value * 0.08 }], backgroundColor: `rgba(255,255,255,${p.value * 0.08})` }))
   return (
     <Pressable
       accessibilityRole="button"
@@ -30,23 +29,21 @@ const Key = ({ k, onPress }: { k: string; onPress: (k: string) => void }) => {
       testID={`key-${k === '⌫' ? 'del' : k === '.' ? 'dot' : k}`}
       style={{ flex: 1, height: 62 }}
       onPressIn={() => {
-        scale.value = withSpring(0.86, { damping: 20, stiffness: 500 })
-        bg.value = 1
+        p.value = withTiming(1, { duration: 70 })
       }}
       onPressOut={() => {
-        scale.value = withSpring(1, { damping: 12, stiffness: 300 })
-        bg.value = 0
+        p.value = withTiming(0, { duration: 220 })
       }}
       onPress={() => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)
         onPress(k)
       }}
     >
-      <Animated.View style={[{ flex: 1, borderRadius: 20, alignItems: 'center', justifyContent: 'center' }, style]}>
+      <Animated.View style={[{ flex: 1, borderRadius: 31, alignItems: 'center', justifyContent: 'center' }, style]}>
         {k === '⌫' ? (
           <Ionicons name="backspace-outline" size={26} color={t.text} />
         ) : (
-          <RNText style={{ color: t.text, fontSize: 28, fontWeight: '500', fontVariant: ['tabular-nums'] }}>{k}</RNText>
+          <RNText style={{ color: t.text, fontSize: 30, fontFamily: fonts.hero, fontVariant: ['tabular-nums'] }}>{k}</RNText>
         )}
       </Animated.View>
     </Pressable>

@@ -4,7 +4,7 @@ Splitwise-style bill splitting + automatic spend tracking for India, offline-fir
 Bank/card alert emails become transactions; new spends arrive as a push notification with a
 one-tap **“Split with &lt;group&gt;”** action.
 
-- **iOS + Android** — Expo SDK 54 (React Native 0.81, New Architecture), dark-first UI
+- **iOS + Android** — Expo SDK 54 (React Native 0.81, New Architecture), dark UI (see Design)
 - **Offline-first sync** — [LiveStore](https://livestore.dev) (event-sourced SQLite on device) syncing through **Cloudflare Durable Objects**
 - **Server** — one Cloudflare Worker: sync backend, auth, Gmail ingestion, inbound email, push, cron
 - **Free to run** on the Cloudflare Workers free plan at friends-and-family scale
@@ -18,6 +18,24 @@ one-tap **“Split with &lt;group&gt;”** action.
 | Balances, simplify debts, settle up via **UPI deep link** | Budgets per category with progress | Rule-based parsers for HDFC, Axis, ICICI, SBI/SBI Card, Kotak, IDFC, Niyo/SBM, Amex, OneCard… + optional Workers AI fallback |
 | Activity feed, edit history, multi-currency trips | Category rules (“always categorise X as Y”), search, filters, swipe actions | Push notification with action buttons: **Split with &lt;learned group&gt;**, **Split…**, **Personal** |
 | Works fully offline; syncs when back | Review inbox (swipe right = split, left = personal) | Merchant → group learning for the suggestion |
+
+## Design
+
+Adapted from a frame-by-frame study of Spotify Wrapped
+([spotify-wrapped-design-language](https://github.com/Dhaiwat10/spotify-wrapped-design-language)), not copied:
+
+- **One dark ground** (`#1C1C1C`, or black). Dark-only by design.
+- **One accent colour per screen**: lime (Home, adding, review), lilac (Groups, You), coral (Spend). A group
+  page takes lime when you're owed, coral when you owe, lilac when settled. Meaning comes from the
+  words ("you owe", "owes you"), not from a red/green pair.
+- **White belongs to the frame**: tab bar, add button, toasts and list rows.
+- **Colour lives in the art, at the edges**: rings drawn as radial gradients through an
+  eight-stop ramp, with grain, breathing slowly (`ui/art.tsx`). Group covers are small versions of the same art.
+- **Type**: Archivo Expanded Black for headlines and numbers, Archivo Expanded Light for section
+  labels, Figtree for body text. These are static instances generated from the variable fonts and live in `assets/fonts/`.
+- **Motion**: fade and rise once, 650 ms on `cubic-bezier(.3,.95,.85,1)`, 100 ms stagger. Hero numbers count up.
+  No springs, no bounce (`ui/motion.ts`).
+- No emoji in the UI. Sentence case. Short, second-person copy.
 
 ## Architecture
 

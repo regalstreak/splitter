@@ -6,7 +6,7 @@ import * as Haptics from 'expo-haptics'
 import { router, useLocalSearchParams } from 'expo-router'
 import { Suspense, useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native'
-import Animated, { FadeIn, FadeInDown, FadeOut } from 'react-native-reanimated'
+import Animated, { FadeOut } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { MemberPill } from '../../../features/rows.tsx'
@@ -15,9 +15,10 @@ import { startOfDay, shortDate } from '../../../lib/dates.ts'
 import { myGroups$ } from '../../../lib/hub.tsx'
 import { useMe } from '../../../lib/session.ts'
 import { useGroupStore, useUserStore } from '../../../lib/stores.ts'
-import { radius, useTheme } from '../../../theme/index.tsx'
+import { fonts, radius, useTheme } from '../../../theme/index.tsx'
 import { Keypad, useShake } from '../../../ui/keypad.tsx'
 import { Header, toast } from '../../../ui/layout.tsx'
+import { rise } from '../../../ui/motion.ts'
 import { Avatar, Button, Chip, Empty, Segmented, Tap, Text } from '../../../ui/primitives.tsx'
 
 const toAmountString = (minor: number) => {
@@ -60,9 +61,8 @@ export default function NewExpense() {
       <Header modal title={editing ? 'Edit expense' : txn ? 'Split transaction' : 'Add expense'} />
       {groups.length === 0 ? (
         <Empty
-          emoji="👥"
           title="Create a group first"
-          body="Expenses live in groups — your flat, a trip, or just you and one friend."
+          body="Expenses live in groups: your flat, a trip, or just you and one friend."
           action={<Button title="New group" icon="add" size="md" onPress={() => router.replace('/group/new')} />}
         />
       ) : (
@@ -70,12 +70,12 @@ export default function NewExpense() {
           {!editing ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 8, paddingVertical: 6 }}>
               {groups.map((g) => (
-                <Chip key={g.id} testID={`pick-group-${g.name}`} label={g.name} emoji={g.emoji} selected={g.id === groupId} onPress={() => setGroupId(g.id)} />
+                <Chip key={g.id} testID={`pick-group-${g.name}`} label={g.name} selected={g.id === groupId} onPress={() => setGroupId(g.id)} />
               ))}
             </ScrollView>
           ) : null}
           {groupId ? (
-            <Suspense fallback={<ActivityIndicator style={{ marginTop: 40 }} />}>
+            <Suspense fallback={<ActivityIndicator style={{ marginTop: 40 }} color="#FFFFFF" />}>
               <ExpenseForm key={groupId} groupId={groupId} txn={txn ?? null} expenseId={params.expenseId} />
             </Suspense>
           ) : null}
@@ -207,13 +207,13 @@ const ExpenseForm = ({ groupId, txn, expenseId }: { groupId: string; txn: TxnLik
         <Tap onPress={() => setKeypad(true)} haptic="none" scaleTo={0.98} accessibilityLabel="Amount">
           <Animated.View style={[{ alignItems: 'center', paddingVertical: 22 }, shake.style]}>
             <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
-              <Text style={{ fontSize: 30, fontWeight: '600', color: t.textSecondary, marginTop: 10, marginRight: 4 }}>{formatMoney(0, currency).replace(/[0-9.,]/g, '')}</Text>
-              <Text testID="amount-display" style={{ fontSize: 64, fontWeight: '800', letterSpacing: -2, color: amount ? t.text : t.textTertiary, fontVariant: ['tabular-nums'] }}>
+              <Text variant="title" tone={amount ? 'accent' : 'tertiary'} style={{ marginTop: 12, marginRight: 4 }}>{formatMoney(0, currency).replace(/[0-9.,]/g, '')}</Text>
+              <Text testID="amount-display" variant="hero" tone={amount ? 'accent' : 'tertiary'} style={{ fontSize: 68, lineHeight: 76, fontVariant: ['tabular-nums'] }}>
                 {amount ? Number(amount.split('.')[0]).toLocaleString('en-IN') + (amount.includes('.') ? `.${amount.split('.')[1]}` : '') : '0'}
               </Text>
             </View>
             {txn ? (
-              <Text variant="caption" tone="tertiary">
+              <Text variant="caption" tone="secondary">
                 From your {shortDate(txn.occurredAt)} transaction
               </Text>
             ) : null}
@@ -221,7 +221,7 @@ const ExpenseForm = ({ groupId, txn, expenseId }: { groupId: string; txn: TxnLik
         </Tap>
 
         {!keypad ? (
-          <Animated.View entering={FadeIn.duration(200)} style={{ gap: 22 }}>
+          <Animated.View entering={rise(0)} style={{ gap: 28 }}>
             <View style={{ gap: 10 }}>
               <TextInput
                 testID="description-input"
@@ -230,18 +230,18 @@ const ExpenseForm = ({ groupId, txn, expenseId }: { groupId: string; txn: TxnLik
                 placeholder="What was it for?"
                 placeholderTextColor={t.textTertiary}
                 selectionColor={t.accent}
-                keyboardAppearance={t.scheme}
-                style={{ fontSize: 20, fontWeight: '600', color: t.text, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: t.border }}
+                keyboardAppearance="dark"
+                style={{ fontSize: 20, fontFamily: fonts.display, color: t.text, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: t.borderStrong }}
               />
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}>
                 {[CATEGORIES.find((c) => c.id === effectiveCategory)!, ...CATEGORIES.filter((c) => c.id !== effectiveCategory && !['investments', 'transfers', 'card_payment', 'income'].includes(c.id))].map((c) => (
-                  <Chip key={c.id} label={c.label} emoji={c.emoji} selected={c.id === effectiveCategory} onPress={() => setCategory(c.id)} />
+                  <Chip key={c.id} label={c.label} selected={c.id === effectiveCategory} onPress={() => setCategory(c.id)} />
                 ))}
               </ScrollView>
             </View>
 
             <View style={{ gap: 10 }}>
-              <Text variant="overline" tone="tertiary">
+              <Text variant="eyebrow" tone="accent">
                 Paid by
               </Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 6 }}>
@@ -253,22 +253,22 @@ const ExpenseForm = ({ groupId, txn, expenseId }: { groupId: string; txn: TxnLik
 
             <View style={{ gap: 12 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                <Text variant="overline" tone="tertiary">
+                <Text variant="eyebrow" tone="accent">
                   Split
                 </Text>
                 {splitType !== 'equal' && remaining !== 0 ? (
-                  <Text variant="caption" tone="negative">
+                  <Text variant="caption" tone="accent" style={{ fontFamily: fonts.textBold }}>
                     {splitType === 'exact' ? `${formatMoney(Math.abs(remaining), currency)} ${remaining > 0 ? 'left' : 'over'}` : `${Math.abs(Math.round(remaining * 100) / 100)}% ${remaining > 0 ? 'left' : 'over'}`}
                   </Text>
                 ) : null}
               </View>
               <Segmented options={SPLIT_TYPES} value={splitType} onChange={setSplitType} />
-              <View style={{ backgroundColor: t.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: t.border, paddingHorizontal: 14 }}>
+              <View>
                 {members.map((m, i) => {
                   const on = included.has(m.id)
                   const share = shareOf(m.id)
                   return (
-                    <View key={m.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderTopWidth: i ? 1 : 0, borderTopColor: t.border }}>
+                    <View key={m.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderTopWidth: i ? 1 : 0, borderTopColor: t.border }}>
                       <Tap
                         testID={`toggle-member-${m.name}`}
                         haptic="select"
@@ -295,8 +295,8 @@ const ExpenseForm = ({ groupId, txn, expenseId }: { groupId: string; txn: TxnLik
                           placeholder={splitType === 'shares' ? '1' : splitType === 'percent' ? '%' : '0'}
                           placeholderTextColor={t.textTertiary}
                           keyboardType="decimal-pad"
-                          keyboardAppearance={t.scheme}
-                          style={{ width: 76, height: 38, borderRadius: radius.sm, backgroundColor: t.surface2, color: t.text, textAlign: 'right', paddingHorizontal: 10, fontSize: 16, fontVariant: ['tabular-nums'] }}
+                          keyboardAppearance="dark"
+                          style={{ width: 76, height: 38, borderRadius: radius.sm, backgroundColor: t.surface2, color: t.text, textAlign: 'right', paddingHorizontal: 10, fontSize: 16, fontFamily: fonts.textBold, fontVariant: ['tabular-nums'] }}
                         />
                       ) : null}
                       <Text variant="number" tone={on ? 'primary' : 'tertiary'} style={{ width: 84, textAlign: 'right' }}>
@@ -307,14 +307,14 @@ const ExpenseForm = ({ groupId, txn, expenseId }: { groupId: string; txn: TxnLik
                 })}
               </View>
               {preview.error && splitType !== 'equal' ? (
-                <Text variant="caption" tone="negative">
+                <Text variant="caption" tone="accent">
                   {preview.error}
                 </Text>
               ) : null}
             </View>
 
             <View style={{ gap: 10 }}>
-              <Text variant="overline" tone="tertiary">
+              <Text variant="eyebrow" tone="accent">
                 When
               </Text>
               <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
@@ -334,15 +334,14 @@ const ExpenseForm = ({ groupId, txn, expenseId }: { groupId: string; txn: TxnLik
 
       <View style={{ paddingHorizontal: 20, paddingBottom: Math.max(insets.bottom, 16), paddingTop: 8, gap: 12, backgroundColor: t.bg }}>
         {keypad ? (
-          <Animated.View entering={FadeInDown.springify().damping(18)} exiting={FadeOut.duration(120)} style={{ gap: 12 }}>
+          <Animated.View entering={rise(0)} exiting={FadeOut.duration(120)} style={{ gap: 12 }}>
             <Keypad value={amount} onChange={setAmount} />
-            <Button testID="amount-next" title="Next" icon="arrow-forward" onPress={() => (minor > 0 ? setKeypad(false) : shake.shake())} />
+            <Button testID="amount-next" title="Next" onPress={() => (minor > 0 ? setKeypad(false) : shake.shake())} />
           </Animated.View>
         ) : (
           <Button
             testID="save-expense"
             title={editing(expenseId) ? 'Save changes' : `Add ${minor ? formatMoney(minor, currency) : 'expense'}`}
-            icon="checkmark"
             loading={saving}
             onPress={save}
           />

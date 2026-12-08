@@ -6,9 +6,9 @@
     "version": "0.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "dark",
     "newArchEnabled": true,
-    "backgroundColor": "#0A0A0B",
+    "backgroundColor": "#1C1C1C",
     "ios": {
       "bundleIdentifier": "com.regalstreak.splitter",
       "supportsTablet": false,
@@ -24,16 +24,16 @@
       "predictiveBackGestureEnabled": false,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#0A0A0B"
+        "backgroundColor": "#1C1C1C"
       }
     },
     "plugins": [
       "expo-router",
-      ["expo-notifications", { "color": "#C8F560" }],
+      ["expo-notifications", { "color": "#C9F56C" }],
       ["expo-build-properties", { "android": { "usesCleartextTraffic": true } }],
       [
         "expo-splash-screen",
-        { "image": "./assets/splash-icon.png", "imageWidth": 120, "resizeMode": "contain", "backgroundColor": "#0A0A0B" }
+        { "image": "./assets/splash-icon.png", "imageWidth": 120, "resizeMode": "contain", "backgroundColor": "#1C1C1C" }
       ],
       "expo-sqlite",
       "expo-secure-store",

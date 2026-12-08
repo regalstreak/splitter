@@ -4,14 +4,17 @@ import { userEvents, userTables } from '@splitter/schema'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useMemo, useState } from 'react'
 import { Alert, TextInput, View } from 'react-native'
+import Animated from 'react-native-reanimated'
 
 import { setTxnCategory, setTxnStatus } from '../../../lib/actions.ts'
 import { dayLabel, time } from '../../../lib/dates.ts'
 import { useHub } from '../../../lib/hub.tsx'
 import { useUserStore } from '../../../lib/stores.ts'
-import { radius, useTheme } from '../../../theme/index.tsx'
+import { fonts, radius, useTheme } from '../../../theme/index.tsx'
 import { Header, Money, Screen, toast } from '../../../ui/layout.tsx'
-import { Badge, Button, Card, Chip, IconBubble, Row, SectionHeader, Text, Toggle } from '../../../ui/primitives.tsx'
+import { GroupCover } from '../../../ui/art.tsx'
+import { rise } from '../../../ui/motion.ts'
+import { Badge, Button, Card, Chip, Divider, Row, SectionHeader, Text, Toggle } from '../../../ui/primitives.tsx'
 
 const SOURCE: Record<string, string> = { gmail: 'Gmail', forward: 'Forwarded email', manual: 'Added by you', dev: 'Simulated alert' }
 
@@ -35,43 +38,46 @@ export default function TxnDetail() {
   const credit = txn.direction === 'credit'
 
   return (
-    <Screen header={<Header title="" />}>
-      <View style={{ alignItems: 'center', gap: 10, marginBottom: 12 }}>
-        <IconBubble emoji={cat.emoji} color={cat.color} size={64} />
-        <Text variant="heading" style={{ textAlign: 'center' }}>
+    <Screen header={<Header title="" />} art="arcs" artHeight={320}>
+      <Animated.View entering={rise(0, 48)} style={{ alignItems: 'center', gap: 4, marginTop: 56, marginBottom: 24 }}>
+        <Text variant="eyebrow" tone="accent">
+          {cat.label}
+        </Text>
+        <Text variant="title" style={{ textAlign: 'center' }}>
           {txn.merchant}
         </Text>
-        <Money amount={txn.amount} currency={txn.currency} variant="display" sign={credit} style={credit ? { color: t.positive } : undefined} />
-        <Text variant="caption" tone="tertiary">
-          {dayLabel(txn.occurredAt)} · {time(txn.occurredAt)}
+        <Money amount={txn.amount} currency={txn.currency} variant="hero" tone="accent" sign={credit} />
+        <Text variant="body" tone="secondary">
+          {dayLabel(txn.occurredAt)}, {time(txn.occurredAt)}
         </Text>
-        <View style={{ flexDirection: 'row', gap: 8 }}>
+        <View style={{ flexDirection: 'row', gap: 6, marginTop: 10 }}>
           {txn.accountLabel ? <Badge label={txn.accountLabel} /> : null}
-          <Badge label={txn.channel.toUpperCase()} />
-          <Badge label={SOURCE[txn.source] ?? txn.source} tone="accent" />
+          <Badge label={txn.channel === 'upi' ? 'UPI' : txn.channel === 'card' ? 'Card' : txn.channel} />
+          <Badge label={SOURCE[txn.source] ?? txn.source} />
         </View>
-      </View>
+      </Animated.View>
 
       {txn.status === 'split' && txn.groupId ? (
-        <Card style={{ marginTop: 10 }}>
+        <View>
+          <Divider />
           <Row
-            left={<Text style={{ fontSize: 26 }}>{group?.emoji ?? '👥'}</Text>}
+            left={<GroupCover id={txn.groupId} name={group?.name ?? '?'} size={44} />}
             title={`Split with ${group?.name ?? 'group'}`}
-            subtitle={txn.myShare !== null ? `Your share` : undefined}
-            right={txn.myShare !== null ? <Money amount={txn.myShare} currency={txn.currency} variant="subheading" /> : undefined}
+            subtitle={txn.myShare !== null ? 'Your share' : undefined}
+            right={txn.myShare !== null ? <Money amount={txn.myShare} currency={txn.currency} variant="subheading" tone="accent" /> : undefined}
             onPress={() => router.push(txn.expenseId ? `/expense/${txn.groupId}/${txn.expenseId}` : `/group/${txn.groupId}`)}
           />
-        </Card>
+          <Divider />
+        </View>
       ) : !credit ? (
         <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
-          <Button testID="txn-split" title="Split" icon="people" style={{ flex: 1 }} onPress={() => router.push(`/expense/new?txnId=${txn.id}`)} />
+          <Button testID="txn-split" title="Split" style={{ flex: 1 }} onPress={() => router.push(`/expense/new?txnId=${txn.id}`)} />
           {txn.status === 'personal' ? (
             <Button title="Undo personal" variant="secondary" style={{ flex: 1 }} onPress={() => setTxnStatus(userStore, txn.id, 'new')} />
           ) : (
             <Button
               testID="txn-personal"
               title="Personal"
-              icon="person"
               variant="secondary"
               style={{ flex: 1 }}
               onPress={() => {
@@ -83,8 +89,8 @@ export default function TxnDetail() {
         </View>
       ) : (
         <Card style={{ marginTop: 10, gap: 12 }}>
-          <Text variant="label" tone="secondary">
-            Money in. If a friend paid you back, record it in the group via “Settle up” so balances update.
+          <Text variant="body" tone="secondary">
+            Money in. If a friend paid you back, record it in the group with Settle so balances update.
           </Text>
           <Button
             title="Mark as settle-up (not income)"
@@ -101,11 +107,11 @@ export default function TxnDetail() {
       <SectionHeader title="Category" />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {CATEGORIES.map((c) => (
-          <Chip key={c.id} label={c.label} emoji={c.emoji} selected={c.id === txn.category} onPress={() => setTxnCategory(userStore, txn, c.id, always)} />
+          <Chip key={c.id} label={c.label} selected={c.id === txn.category} onPress={() => setTxnCategory(userStore, txn, c.id, always)} />
         ))}
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14 }}>
-        <Text variant="label" tone="secondary" style={{ flex: 1 }}>
+        <Text variant="body" style={{ flex: 1 }}>
           Always use this category for {txn.merchant}
         </Text>
         <Toggle
@@ -128,8 +134,8 @@ export default function TxnDetail() {
         placeholder="Add a note"
         placeholderTextColor={t.textTertiary}
         multiline
-        keyboardAppearance={t.scheme}
-        style={{ minHeight: 80, borderRadius: radius.md, backgroundColor: t.surface2, color: t.text, padding: 14, fontSize: 16, textAlignVertical: 'top' }}
+        keyboardAppearance="dark"
+        style={{ minHeight: 80, borderRadius: radius.md, backgroundColor: t.surface, color: t.text, padding: 14, fontSize: 16, fontFamily: fonts.text, textAlignVertical: 'top' }}
       />
 
       <View style={{ marginTop: 28, gap: 10 }}>
@@ -146,7 +152,6 @@ export default function TxnDetail() {
         <Button
           title="Delete"
           variant="danger"
-          icon="trash"
           onPress={() =>
             Alert.alert('Delete transaction?', 'It will be removed from your spend history.', [
               { text: 'Cancel', style: 'cancel' },

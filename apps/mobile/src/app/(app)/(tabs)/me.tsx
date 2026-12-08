@@ -6,6 +6,7 @@ import * as Notifications from 'expo-notifications'
 import { router } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { Alert, View } from 'react-native'
+import Animated from 'react-native-reanimated'
 
 import { pullInbox } from '../../../lib/actions.ts'
 import { api } from '../../../lib/api.ts'
@@ -17,7 +18,8 @@ import { profile$ } from '../../../lib/spend.ts'
 import { useUserStore } from '../../../lib/stores.ts'
 import { useTheme } from '../../../theme/index.tsx'
 import { Screen, toast } from '../../../ui/layout.tsx'
-import { Avatar, Button, Card, Divider, Input, Row, SectionHeader, Segmented, Text, Toggle } from '../../../ui/primitives.tsx'
+import { rise } from '../../../ui/motion.ts'
+import { Avatar, Button, Divider, Input, Row, SectionHeader, Segmented, Text, Tile, Toggle } from '../../../ui/primitives.tsx'
 
 const SAMPLES = [
   {
@@ -72,7 +74,7 @@ export default function Me() {
   const enableNotifications = async () => {
     const r = await registerForPush(true)
     setNotif(r.status)
-    toast(r.token ? 'Notifications on — one tap to split' : (r.reason ?? `Permission ${r.status}`), r.token ? 'checkmark-circle' : 'information-circle')
+    toast(r.token ? 'Notifications on. One tap to split.' : (r.reason ?? `Permission ${r.status}`), r.token ? 'checkmark-circle' : 'information-circle')
   }
 
   const toggleLock = async (v: boolean) => {
@@ -97,61 +99,64 @@ export default function Me() {
   }
 
   return (
-    <Screen tabBar>
-      <View style={{ alignItems: 'center', gap: 10, marginTop: 12, marginBottom: 8 }}>
-        <Avatar name={profile?.name ?? '?'} size={84} />
-        <Text variant="heading">{profile?.name}</Text>
+    <Screen tabBar tone="lilac" art="arcs" artHeight={300}>
+      <Animated.View entering={rise(0, 48)} style={{ alignItems: 'center', gap: 8, marginTop: 72 }}>
+        <Avatar name={profile?.name ?? '?'} size={88} active />
+        <Text variant="display" tone="accent" style={{ marginTop: 6 }}>
+          {profile?.name}
+        </Text>
         {profile?.upiVpa ? (
-          <Text variant="label" tone="secondary">
+          <Text variant="body" tone="secondary">
             {profile.upiVpa}
           </Text>
         ) : null}
-      </View>
+      </Animated.View>
 
       <SectionHeader title="Profile" />
-      <Card style={{ gap: 14 }}>
+      <View style={{ gap: 14 }}>
         <Input label="Name" value={name} onChangeText={setName} />
         <Input label="UPI ID" value={vpa} onChangeText={setVpa} autoCapitalize="none" autoCorrect={false} placeholder="you@okhdfc" hint="Shown to friends so they can pay you back via any UPI app." />
         <Button title="Save" size="md" variant="secondary" onPress={saveProfile} />
-      </Card>
+      </View>
 
       <SectionHeader title="Automation" />
-      <Card style={{ paddingVertical: 4 }}>
+      <View>
         <Row
-          left={<Ionicons name="mail" size={22} color={t.text} />}
+          left={<Tile icon="mail" size={40} />}
           title="Mail & bank alerts"
           subtitle="Gmail or forwarding address"
           right={<Ionicons name="chevron-forward" size={18} color={t.textTertiary} />}
           onPress={() => router.push('/mail')}
         />
-        <Divider inset={36} />
+        <Divider inset={54} />
         <Row
-          left={<Ionicons name="notifications" size={22} color={t.text} />}
+          left={<Tile icon="notifications" size={40} />}
           title="Split notifications"
           subtitle={notif === 'granted' ? 'On · one tap to split new spends' : 'Off'}
-          right={notif === 'granted' ? <Ionicons name="checkmark-circle" size={22} color={t.positive} /> : <Button title="Turn on" size="sm" onPress={enableNotifications} />}
+          right={notif === 'granted' ? <Ionicons name="checkmark-circle" size={22} color={t.accent} /> : <Button title="Turn on" size="sm" onPress={enableNotifications} />}
         />
-        <Divider inset={36} />
+        <Divider inset={54} />
         <Row
-          left={<Ionicons name="pricetags" size={22} color={t.text} />}
+          left={<Tile icon="pricetags" size={40} />}
           title="Budgets"
           right={<Ionicons name="chevron-forward" size={18} color={t.textTertiary} />}
           onPress={() => router.push('/budgets')}
         />
-      </Card>
+      </View>
 
       <SectionHeader title="Appearance" />
-      <Card style={{ gap: 16 }}>
-        <Segmented
-          value={prefs.theme}
-          onChange={(theme) => prefs.set({ theme })}
-          options={[
-            { value: 'system', label: 'Auto' },
-            { value: 'dark', label: 'Dark' },
-            { value: 'oled', label: 'Black' },
-            { value: 'light', label: 'Light' },
-          ]}
-        />
+      <View style={{ gap: 18 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <Text variant="bodyStrong">Background</Text>
+          <Segmented
+            value={prefs.theme}
+            onChange={(theme) => prefs.set({ theme })}
+            options={[
+              { value: 'dark', label: 'Dark' },
+              { value: 'black', label: 'Black' },
+            ]}
+          />
+        </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <Text variant="bodyStrong">Hide amounts</Text>
           <Toggle value={prefs.hideAmounts} onChange={(v) => prefs.set({ hideAmounts: v })} />
@@ -160,22 +165,22 @@ export default function Me() {
           <Text variant="bodyStrong">Face ID lock</Text>
           <Toggle value={prefs.appLock} onChange={toggleLock} />
         </View>
-      </Card>
+      </View>
 
       {dev ? (
         <>
           <SectionHeader title="Developer" />
-          <Card style={{ gap: 10 }}>
-            <Text variant="caption" tone="tertiary">
-              Simulate a bank alert email → server parses it → inbox → push.
+          <View style={{ gap: 10 }}>
+            <Text variant="caption" tone="secondary">
+              Simulate a bank alert email: the server parses it, files it in your inbox and sends a push.
             </Text>
             {SAMPLES.map((s) => (
-              <Button key={s.label} testID={`simulate-${s.label}`} title={s.label} icon="flash" size="md" variant="secondary" onPress={() => simulate(s)} />
+              <Button key={s.label} testID={`simulate-${s.label}`} title={s.label} size="md" variant="secondary" onPress={() => simulate(s)} />
             ))}
             <Text variant="caption" tone="tertiary" style={{ marginTop: 6 }}>
               Server: {API_URL}
             </Text>
-          </Card>
+          </View>
         </>
       ) : null}
 

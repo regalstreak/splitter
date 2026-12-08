@@ -2,15 +2,15 @@ import { isValidVpa } from '@splitter/core'
 import { router } from 'expo-router'
 import { useState } from 'react'
 import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native'
-import Animated, { FadeIn, LinearTransition, ZoomIn, ZoomOut } from 'react-native-reanimated'
+import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { createGroup } from '../../../lib/actions.ts'
-import { radius, useTheme } from '../../../theme/index.tsx'
+import { fonts, radius, useTheme } from '../../../theme/index.tsx'
+import { rise } from '../../../ui/motion.ts'
 import { Header, toast } from '../../../ui/layout.tsx'
-import { Avatar, Button, Chip, IconButton, Input, Tap, Text } from '../../../ui/primitives.tsx'
+import { Avatar, Button, Chip, Divider, IconButton, Input, Text } from '../../../ui/primitives.tsx'
 
-const EMOJIS = ['🏠', '🏖️', '✈️', '🍕', '🎉', '❤️', '🏔️', '🚗', '🎮', '💼', '🛒', '👥']
 const KINDS = [
   { value: 'home', label: 'Home', emoji: '🏠' },
   { value: 'trip', label: 'Trip', emoji: '✈️' },
@@ -24,7 +24,6 @@ export default function NewGroup() {
   const t = useTheme()
   const insets = useSafeAreaInsets()
   const [name, setName] = useState('')
-  const [emoji, setEmoji] = useState('🏠')
   const [kind, setKind] = useState<(typeof KINDS)[number]['value']>('home')
   const [currency, setCurrency] = useState('INR')
   const [members, setMembers] = useState<{ name: string; upiVpa: string }[]>([])
@@ -44,7 +43,7 @@ export default function NewGroup() {
     setBusy(true)
     try {
       const all = draft.trim() ? [...members, { name: draft.trim(), upiVpa: '' }] : members
-      const id = await createGroup({ name: name.trim(), emoji, kind, currency, members: all.map((m) => ({ name: m.name, upiVpa: m.upiVpa || null })) })
+      const id = await createGroup({ name: name.trim(), emoji: KINDS.find((k) => k.value === kind)?.emoji ?? '👥', kind, currency, members: all.map((m) => ({ name: m.name, upiVpa: m.upiVpa || null })) })
       router.dismiss()
       router.push(`/group/${id}`)
     } catch (e) {
@@ -59,25 +58,14 @@ export default function NewGroup() {
       <Header modal title="New group" />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }} keyboardVerticalOffset={Platform.OS === "ios" ? insets.top : 0}>
         <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerStyle={{ padding: 20, gap: 24 }}>
-          <View style={{ alignItems: 'center', gap: 16 }}>
-            <Animated.View key={emoji} entering={ZoomIn.springify().damping(12)}>
-              <Avatar name={name || 'G'} emoji={emoji} size={88} />
-            </Animated.View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-              {EMOJIS.map((e) => (
-                <Tap
-                  key={e}
-                  onPress={() => setEmoji(e)}
-                  haptic="select"
-                  scaleTo={0.85}
-                  accessibilityLabel={e}
-                  style={{ width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: e === emoji ? t.surface3 : 'transparent' }}
-                >
-                  <Text style={{ fontSize: 24 }}>{e}</Text>
-                </Tap>
-              ))}
-            </ScrollView>
-          </View>
+          <Animated.View entering={rise(0, 48)}>
+            <Text variant="display" tone="accent">
+              Who’s splitting?
+            </Text>
+            <Text variant="body" tone="secondary" style={{ marginTop: 8 }}>
+              A flat, a trip, or just you and one friend.
+            </Text>
+          </Animated.View>
 
           <Input testID="group-name" label="Name" placeholder="Koramangala flat" value={name} onChangeText={setName} autoFocus autoCapitalize="words" />
 
@@ -90,12 +78,8 @@ export default function NewGroup() {
                 <Chip
                   key={k.value}
                   label={k.label}
-                  emoji={k.emoji}
                   selected={kind === k.value}
-                  onPress={() => {
-                    setKind(k.value)
-                    if (EMOJIS.slice(0, 1).includes(emoji) || KINDS.some((x) => x.emoji === emoji)) setEmoji(k.emoji)
-                  }}
+                  onPress={() => setKind(k.value)}
                 />
               ))}
             </View>
@@ -118,8 +102,8 @@ export default function NewGroup() {
             <Text variant="label" tone="secondary">
               Members
             </Text>
-            <Text variant="caption" tone="tertiary">
-              Add people by name — they can join with an invite link later and take over their spot. Add a UPI ID after the name (“Rahul rahul@okaxis”) for one-tap settle-ups.
+            <Text variant="caption" tone="secondary">
+              Add people by name. They can join later with an invite link and take over their spot. Put a UPI ID after the name (“Rahul rahul@okaxis”) for one-tap settle-ups.
             </Text>
             <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
               <TextInput
@@ -132,26 +116,27 @@ export default function NewGroup() {
                 returnKeyType="done"
                 blurOnSubmit={false}
                 autoCapitalize="words"
-                keyboardAppearance={t.scheme}
-                style={{ flex: 1, height: 50, borderRadius: radius.md, backgroundColor: t.surface2, borderWidth: 1, borderColor: t.border, paddingHorizontal: 16, color: t.text, fontSize: 16 }}
+                keyboardAppearance="dark"
+                style={{ flex: 1, height: 50, borderRadius: radius.md, backgroundColor: t.surface, paddingHorizontal: 16, color: t.text, fontSize: 16, fontFamily: fonts.textMedium }}
               />
               <IconButton testID="add-member" icon="add" label="Add member" tone="accent" size={50} onPress={addDraft} />
             </View>
-            <View style={{ gap: 8 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: radius.md, backgroundColor: t.surface }}>
-                <Avatar name="You" size={34} />
+            <View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 }}>
+                <Avatar name="You" size={36} active />
                 <Text variant="bodyStrong" style={{ flex: 1 }}>
                   You
                 </Text>
               </View>
               {members.map((m, i) => (
-                <Animated.View key={`${m.name}-${i}`} entering={ZoomIn.springify().damping(16)} exiting={ZoomOut} layout={LinearTransition.springify()}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: radius.md, backgroundColor: t.surface }}>
-                    <Avatar name={m.name} size={34} />
+                <Animated.View key={`${m.name}-${i}`} entering={rise(0)} exiting={FadeOut.duration(150)} layout={LinearTransition.duration(250)}>
+                  <Divider inset={48} />
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 }}>
+                    <Avatar name={m.name} size={36} />
                     <View style={{ flex: 1 }}>
                       <Text variant="bodyStrong">{m.name}</Text>
                       {m.upiVpa ? (
-                        <Text variant="caption" tone="tertiary">
+                        <Text variant="caption" tone="secondary">
                           {m.upiVpa}
                         </Text>
                       ) : null}
@@ -164,7 +149,7 @@ export default function NewGroup() {
           </View>
         </ScrollView>
         <View style={{ paddingHorizontal: 20, paddingBottom: Math.max(insets.bottom, 16), paddingTop: 8 }}>
-          <Button testID="create-group" title="Create group" icon="checkmark" loading={busy} onPress={create} />
+          <Button testID="create-group" title="Create group" loading={busy} onPress={create} />
         </View>
       </KeyboardAvoidingView>
     </View>

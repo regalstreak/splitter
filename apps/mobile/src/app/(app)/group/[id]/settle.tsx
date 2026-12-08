@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons'
 import { formatMoney, parseAmount, upiPayUrl } from '@splitter/core'
 import * as Haptics from 'expo-haptics'
 import { router, useLocalSearchParams } from 'expo-router'
@@ -9,9 +10,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { recordSettlement } from '../../../../lib/actions.ts'
 import { useGroupSummary } from '../../../../lib/hub.tsx'
 import { useGroupStore } from '../../../../lib/stores.ts'
-import { radius, useTheme } from '../../../../theme/index.tsx'
+import { fonts, radius, useTheme } from '../../../../theme/index.tsx'
 import { Keypad } from '../../../../ui/keypad.tsx'
-import { Header, toast } from '../../../../ui/layout.tsx'
+import { Header, Money, toast } from '../../../../ui/layout.tsx'
 import { Avatar, Button, Empty, Tap, Text } from '../../../../ui/primitives.tsx'
 
 export default function SettleScreen() {
@@ -100,7 +101,7 @@ const Settle = ({ id }: { id: string }) => {
 
   if (!summary || !me) return null
   if (!pick)
-    return <Empty emoji="🎉" title="Nothing to settle" body="You don't owe anyone in this group, and nobody owes you." action={<Button title="Done" size="md" onPress={() => router.back()} />} />
+    return <Empty title="Nothing to settle" body="You don’t owe anyone here, and nobody owes you." action={<Button title="Done" size="md" variant="white" onPress={() => router.back()} />} />
 
   return (
     <View style={{ flex: 1 }}>
@@ -116,13 +117,13 @@ const Settle = ({ id }: { id: string }) => {
                   onPress={() => setPick({ from: d.from, to: d.to })}
                   haptic="select"
                   accessibilityLabel={nameOf(other)}
-                  style={{ padding: 12, borderRadius: radius.md, backgroundColor: active ? t.surface3 : t.surface, borderWidth: 1, borderColor: active ? t.borderStrong : t.border, alignItems: 'center', gap: 6, width: 104 }}
+                  style={{ padding: 12, borderRadius: radius.md, backgroundColor: active ? t.surface2 : t.surface, alignItems: 'center', gap: 6, width: 104 }}
                 >
-                  <Avatar name={realName(other)} size={36} />
+                  <Avatar name={realName(other)} size={36} active={active} />
                   <Text variant="caption" numberOfLines={1}>
                     {nameOf(other)}
                   </Text>
-                  <Text variant="caption" tone={d.from === me ? 'negative' : 'positive'}>
+                  <Text variant="caption" tone={d.from === me ? 'primary' : 'accent'} style={{ fontFamily: fonts.textBold }}>
                     {formatMoney(d.amount, currency)}
                   </Text>
                 </Tap>
@@ -137,30 +138,28 @@ const Settle = ({ id }: { id: string }) => {
               <Avatar name={realName(pick.from)} size={56} />
               <Text variant="label">{nameOf(pick.from)}</Text>
             </View>
-            <Text style={{ fontSize: 24, color: t.textTertiary }}>→</Text>
+            <Ionicons name="arrow-forward" size={22} color={t.textSecondary} />
             <View style={{ alignItems: 'center', gap: 6 }}>
               <Avatar name={realName(pick.to)} size={56} />
               <Text variant="label">{nameOf(pick.to)}</Text>
             </View>
           </View>
-          <Text style={{ fontSize: 52, fontWeight: '800', letterSpacing: -1.5, color: t.text, fontVariant: ['tabular-nums'] }}>
-            {formatMoney(minor, currency)}
-          </Text>
+          <Money amount={minor} currency={currency} variant="hero" tone="accent" />
         </Animated.View>
         <Keypad value={amount} onChange={onKey} />
       </ScrollView>
       <View style={{ paddingHorizontal: 20, paddingBottom: Math.max(insets.bottom, 16), paddingTop: 10, gap: 10 }}>
         {iPay && payee?.upiVpa && currency === 'INR' ? (
           <>
-            <Button testID="pay-upi" title={`Pay ${payee.name} via UPI`} icon="flash" onPress={payViaUpi} disabled={minor <= 0} />
+            <Button testID="pay-upi" title={`Pay ${payee.name} with UPI`} onPress={payViaUpi} disabled={minor <= 0} />
             <Button title="I paid another way" variant="secondary" onPress={() => record('cash')} disabled={minor <= 0} />
           </>
         ) : (
-          <Button testID="record-payment" title={iPay ? 'Record payment' : `Record ${formatMoney(minor, currency)} received`} icon="checkmark" onPress={() => record('cash')} disabled={minor <= 0} />
+          <Button testID="record-payment" title={iPay ? 'Record payment' : `Record ${formatMoney(minor, currency)} received`} onPress={() => record('cash')} disabled={minor <= 0} />
         )}
         {iPay && !payee?.upiVpa ? (
-          <Text variant="caption" tone="tertiary" style={{ textAlign: 'center' }}>
-            Add {payee?.name}'s UPI ID in group settings to pay in one tap.
+          <Text variant="caption" tone="secondary" style={{ textAlign: 'center' }}>
+            Add {payee?.name}’s UPI ID in group settings to pay in one tap.
           </Text>
         ) : null}
       </View>

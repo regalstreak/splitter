@@ -4,6 +4,7 @@ import { forwardRef, type ComponentProps, type ReactNode } from 'react'
 import {
   ActivityIndicator,
   Pressable,
+  StyleSheet,
   Switch,
   Text as RNText,
   TextInput,
@@ -15,28 +16,46 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native'
-import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated'
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 
-import { colorFor, radius, useTheme } from '../theme/index.tsx'
+import { fonts, KEYS, radius, useTheme } from '../theme/index.tsx'
+import { EASE_OUT } from './motion.ts'
 
 // ---- Text ---------------------------------------------------------------------------------
+//
+// Display (wide, black) for headlines, numbers, names and chips. Display light for eyebrows.
+// Text face for body, hints and data in rows. Sentence case everywhere — no all-caps labels.
 
 const VARIANTS = {
-  hero: { fontSize: 44, fontWeight: '800', letterSpacing: -1.5, fontVariant: ['tabular-nums'] },
-  display: { fontSize: 34, fontWeight: '800', letterSpacing: -1 },
-  title: { fontSize: 28, fontWeight: '700', letterSpacing: -0.6 },
-  heading: { fontSize: 20, fontWeight: '700', letterSpacing: -0.3 },
-  subheading: { fontSize: 17, fontWeight: '600', letterSpacing: -0.2 },
-  body: { fontSize: 16, fontWeight: '400' },
-  bodyStrong: { fontSize: 16, fontWeight: '600' },
-  label: { fontSize: 14, fontWeight: '500' },
-  caption: { fontSize: 12.5, fontWeight: '500' },
-  overline: { fontSize: 11.5, fontWeight: '700', letterSpacing: 1, textTransform: 'uppercase' },
-  number: { fontSize: 16, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  hero: { fontFamily: fonts.hero, fontSize: 60, lineHeight: 66, letterSpacing: -1.8 },
+  stat: { fontFamily: fonts.hero, fontSize: 40, lineHeight: 46, letterSpacing: -1 },
+  display: { fontFamily: fonts.display, fontSize: 28, lineHeight: 34, letterSpacing: -0.3 },
+  title: { fontFamily: fonts.display, fontSize: 24, lineHeight: 29, letterSpacing: -0.24 },
+  heading: { fontFamily: fonts.display, fontSize: 20, lineHeight: 24, letterSpacing: -0.2 },
+  subheading: { fontFamily: fonts.display, fontSize: 16, lineHeight: 20, letterSpacing: -0.1 },
+  eyebrow: { fontFamily: fonts.displayLight, fontSize: 15, lineHeight: 20, letterSpacing: 0.5 },
+  /** @deprecated alias of eyebrow (no more all-caps) */
+  overline: { fontFamily: fonts.displayLight, fontSize: 15, lineHeight: 20, letterSpacing: 0.5 },
+  body: { fontFamily: fonts.text, fontSize: 16, lineHeight: 22 },
+  bodyStrong: { fontFamily: fonts.textBold, fontSize: 16, lineHeight: 21 },
+  label: { fontFamily: fonts.textMedium, fontSize: 14, lineHeight: 19 },
+  caption: { fontFamily: fonts.text, fontSize: 13, lineHeight: 17 },
+  number: { fontFamily: fonts.textBold, fontSize: 16, lineHeight: 21, fontVariant: ['tabular-nums'] },
+  button: { fontFamily: fonts.textBold, fontSize: 16, lineHeight: 20 },
 } satisfies Record<string, TextStyle>
 
 export type TextVariant = keyof typeof VARIANTS
 export type Tone = 'primary' | 'secondary' | 'tertiary' | 'accent' | 'positive' | 'negative' | 'onAccent'
+
+/** Custom faces carry their own weight; map any stray fontWeight to the right face instead. */
+const weightFace = (style: TextStyle, base: TextStyle): TextStyle => {
+  const w = style.fontWeight
+  if (w === undefined || style.fontFamily) return {}
+  const isText = typeof base.fontFamily === 'string' && base.fontFamily.startsWith('SplitterText')
+  if (!isText) return { fontWeight: undefined }
+  const n = w === 'bold' ? 700 : w === 'normal' ? 400 : Number(w)
+  return { fontWeight: undefined, fontFamily: n >= 700 ? fonts.textBold : n >= 600 ? fonts.textSemi : n >= 500 ? fonts.textMedium : fonts.text }
+}
 
 export const Text = ({ variant = 'body', tone = 'primary', style, ...rest }: TextProps & { variant?: TextVariant; tone?: Tone }) => {
   const t = useTheme()
@@ -44,17 +63,19 @@ export const Text = ({ variant = 'body', tone = 'primary', style, ...rest }: Tex
     primary: t.text,
     secondary: t.textSecondary,
     tertiary: t.textTertiary,
-    accent: t.scheme === 'light' ? '#4D7C0F' : t.accent,
+    accent: t.accent,
     positive: t.positive,
     negative: t.negative,
     onAccent: t.accentText,
   }[tone]
-  return <RNText {...rest} style={[VARIANTS[variant], { color }, style]} />
+  const flat = (StyleSheet.flatten(style) ?? {}) as TextStyle
+  const base = VARIANTS[variant] as TextStyle
+  return <RNText {...rest} style={[base, { color }, flat, weightFace(flat, base)]} />
 }
 
 // ---- Pressables ---------------------------------------------------------------------------
 
-/** Pressable with a springy scale + optional haptic tick. Used for everything tappable. */
+/** Pressable that dips (no spring, no overshoot) with an optional haptic tick. */
 export const Tap = ({
   children,
   style,
@@ -72,19 +93,19 @@ export const Tap = ({
   haptic?: 'light' | 'medium' | 'none' | 'select'
   children: ReactNode
 }) => {
-  const scale = useSharedValue(1)
-  const animated = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }))
+  const p = useSharedValue(0)
+  const animated = useAnimatedStyle(() => ({ opacity: 1 - p.value * 0.18, transform: [{ scale: 1 - p.value * (1 - scaleTo) }] }))
   return (
     <Pressable
       {...rest}
       style={containerStyle}
       disabled={disabled}
       onPressIn={(e) => {
-        scale.value = withSpring(scaleTo, { damping: 20, stiffness: 400 })
+        p.value = withTiming(1, { duration: 90 })
         rest.onPressIn?.(e)
       }}
       onPressOut={(e) => {
-        scale.value = withSpring(1, { damping: 14, stiffness: 300 })
+        p.value = withTiming(0, { duration: 250, easing: EASE_OUT })
         rest.onPressOut?.(e)
       }}
       onPress={(e) => {
@@ -94,7 +115,7 @@ export const Tap = ({
         onPress?.(e)
       }}
     >
-      <Animated.View style={[animated, style, disabled ? { opacity: 0.45 } : null]}>{children}</Animated.View>
+      <Animated.View style={[animated, style, disabled ? { opacity: 0.4 } : null]}>{children}</Animated.View>
     </Pressable>
   )
 }
@@ -102,7 +123,8 @@ export const Tap = ({
 type ButtonProps = {
   title: string
   onPress?: () => void
-  variant?: 'primary' | 'secondary' | 'ghost' | 'danger'
+  /** primary = key fill · white = chrome · secondary = quiet surface · ghost · danger */
+  variant?: 'primary' | 'white' | 'secondary' | 'ghost' | 'danger'
   size?: 'lg' | 'md' | 'sm'
   icon?: ComponentProps<typeof Ionicons>['name']
   loading?: boolean
@@ -113,9 +135,9 @@ type ButtonProps = {
 
 export const Button = ({ title, onPress, variant = 'primary', size = 'lg', icon, loading, disabled, style, testID }: ButtonProps) => {
   const t = useTheme()
-  const bg = { primary: t.accent, secondary: t.surface2, ghost: 'transparent', danger: t.negativeSoft }[variant]
-  const fg = { primary: t.accentText, secondary: t.text, ghost: t.text, danger: t.negative }[variant]
-  const height = { lg: 56, md: 46, sm: 36 }[size]
+  const bg = { primary: t.accent, white: '#FFFFFF', secondary: t.surface2, ghost: 'transparent', danger: t.surface2 }[variant]
+  const fg = { primary: t.accentText, white: '#1C1C1C', secondary: t.text, ghost: t.text, danger: KEYS.coral.key }[variant]
+  const height = { lg: 54, md: 44, sm: 34 }[size]
   return (
     <Tap
       testID={testID}
@@ -134,8 +156,6 @@ export const Button = ({ title, onPress, variant = 'primary', size = 'lg', icon,
           alignItems: 'center',
           justifyContent: 'center',
           gap: 8,
-          borderWidth: variant === 'secondary' ? 1 : 0,
-          borderColor: t.border,
         },
         style,
       ]}
@@ -144,8 +164,8 @@ export const Button = ({ title, onPress, variant = 'primary', size = 'lg', icon,
         <ActivityIndicator color={fg} />
       ) : (
         <>
-          {icon ? <Ionicons name={icon} size={size === 'sm' ? 16 : 19} color={fg} /> : null}
-          <RNText style={{ color: fg, fontSize: size === 'sm' ? 14 : 16.5, fontWeight: '700', letterSpacing: -0.2 }}>{title}</RNText>
+          {icon ? <Ionicons name={icon} size={size === 'sm' ? 15 : 18} color={fg} /> : null}
+          <RNText style={{ color: fg, fontFamily: fonts.textBold, fontSize: size === 'sm' ? 14 : 16 }}>{title}</RNText>
         </>
       )}
     </Tap>
@@ -163,51 +183,49 @@ export const IconButton = ({
   icon: ComponentProps<typeof Ionicons>['name']
   onPress?: () => void
   size?: number
-  tone?: 'surface' | 'accent' | 'clear'
+  tone?: 'surface' | 'solid' | 'accent' | 'clear' | 'white'
   label: string
   testID?: string
 }) => {
   const t = useTheme()
-  const bg = tone === 'accent' ? t.accent : tone === 'surface' ? t.surface2 : 'transparent'
-  const fg = tone === 'accent' ? t.accentText : t.text
+  const bg = { accent: t.accent, surface: t.scrim, solid: t.surface2, clear: 'transparent', white: '#FFFFFF' }[tone]
+  const fg = tone === 'accent' || tone === 'white' ? '#1C1C1C' : t.text
   return (
     <Tap
       testID={testID}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
-      scaleTo={0.9}
+      scaleTo={0.92}
       style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}
     >
-      <Ionicons name={icon} size={size * 0.48} color={fg} />
+      <Ionicons name={icon} size={size * 0.5} color={fg} />
     </Tap>
   )
 }
 
 // ---- Surfaces -------------------------------------------------------------------------------
 
+/** Flat surface. No stroke, no shadow. Prefer plain rows on ground; use cards sparingly. */
 export const Card = ({ children, style, padded = true }: { children: ReactNode; style?: StyleProp<ViewStyle>; padded?: boolean }) => {
   const t = useTheme()
-  return (
-    <View style={[{ backgroundColor: t.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: t.border, padding: padded ? 18 : 0 }, style]}>
-      {children}
-    </View>
-  )
+  return <View style={[{ backgroundColor: t.surface, borderRadius: radius.lg, padding: padded ? 18 : 0 }, style]}>{children}</View>
 }
 
 export const Divider = ({ inset = 0 }: { inset?: number }) => {
   const t = useTheme()
-  return <View style={{ height: 1, backgroundColor: t.border, marginLeft: inset }} />
+  return <View style={{ height: StyleSheet.hairlineWidth * 2, backgroundColor: t.border, marginLeft: inset }} />
 }
 
+/** Light eyebrow in the screen's key colour. Sentence case. */
 export const SectionHeader = ({ title, action, onAction }: { title: string; action?: string; onAction?: () => void }) => (
-  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 28, marginBottom: 12 }}>
-    <Text variant="overline" tone="tertiary">
+  <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 36, marginBottom: 10 }}>
+    <Text variant="eyebrow" tone="accent">
       {title}
     </Text>
     {action ? (
-      <Tap onPress={onAction} haptic="select">
-        <Text variant="label" tone="accent">
+      <Tap onPress={onAction} haptic="select" accessibilityRole="button" accessibilityLabel={action}>
+        <Text variant="label" style={{ fontFamily: fonts.textBold }}>
           {action}
         </Text>
       </Tap>
@@ -215,7 +233,7 @@ export const SectionHeader = ({ title, action, onAction }: { title: string; acti
   </View>
 )
 
-// ---- Avatar ---------------------------------------------------------------------------------
+// ---- Avatar / tiles -------------------------------------------------------------------------
 
 export const initials = (name: string) =>
   name
@@ -225,23 +243,23 @@ export const initials = (name: string) =>
     .map((p) => p[0]?.toUpperCase() ?? '')
     .join('') || '?'
 
-export const Avatar = ({ name, size = 40, emoji, ring }: { name: string; size?: number; emoji?: string; ring?: boolean }) => {
+/** Person: a quiet disc with initials. People are white; the key belongs to the page. */
+export const Avatar = ({ name, size = 40, ring, active }: { name: string; size?: number; ring?: boolean; active?: boolean }) => {
   const t = useTheme()
-  const bg = emoji ? t.surface2 : colorFor(name)
   return (
     <View
       style={{
         width: size,
         height: size,
-        borderRadius: emoji ? size * 0.32 : size / 2,
-        backgroundColor: bg,
+        borderRadius: size / 2,
+        backgroundColor: active ? t.accent : t.surface3,
         alignItems: 'center',
         justifyContent: 'center',
         borderWidth: ring ? 2 : 0,
         borderColor: t.bg,
       }}
     >
-      <RNText style={{ fontSize: emoji ? size * 0.5 : size * 0.38, fontWeight: '700', color: '#0A0A0B' }}>{emoji ?? initials(name)}</RNText>
+      <RNText style={{ fontFamily: fonts.display, fontSize: size * 0.34, color: active ? t.accentText : t.text }}>{initials(name)}</RNText>
     </View>
   )
 }
@@ -256,6 +274,30 @@ export const AvatarStack = ({ names, size = 28, max = 4 }: { names: string[]; si
   </View>
 )
 
+/** Square leading tile for rows: merchant initial or an icon. Replaces emoji bubbles. */
+export const Tile = ({ label, icon, size = 44, tone = 'plain' }: { label?: string; icon?: ComponentProps<typeof Ionicons>['name']; size?: number; tone?: 'plain' | 'accent' }) => {
+  const t = useTheme()
+  const fg = tone === 'accent' ? t.accentText : t.text
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: Math.round(size * 0.27),
+        backgroundColor: tone === 'accent' ? t.accent : t.surface2,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      {icon ? (
+        <Ionicons name={icon} size={size * 0.44} color={fg} />
+      ) : (
+        <RNText style={{ fontFamily: fonts.display, fontSize: size * 0.4, color: fg }}>{(label?.trim()[0] ?? '·').toUpperCase()}</RNText>
+      )}
+    </View>
+  )
+}
+
 // ---- Chips / segmented ----------------------------------------------------------------------
 
 export const Chip = ({
@@ -263,48 +305,46 @@ export const Chip = ({
   selected,
   onPress,
   icon,
-  emoji,
   testID,
 }: {
   label: string
   selected?: boolean
   onPress?: () => void
   icon?: ComponentProps<typeof Ionicons>['name']
-  emoji?: string
   testID?: string
 }) => {
   const t = useTheme()
+  const fg = selected ? t.accentText : t.text
   return (
     <Tap
       testID={testID}
       onPress={onPress}
       haptic="select"
-      scaleTo={0.94}
+      scaleTo={0.95}
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ selected }}
       style={{
         flexDirection: 'row',
         alignItems: 'center',
         gap: 6,
         paddingHorizontal: 14,
-        height: 36,
+        height: 34,
         borderRadius: radius.pill,
-        backgroundColor: selected ? t.text : t.surface2,
-        borderWidth: 1,
-        borderColor: selected ? t.text : t.border,
+        backgroundColor: selected ? t.accent : t.surface2,
       }}
     >
-      {emoji ? <RNText style={{ fontSize: 15 }}>{emoji}</RNText> : null}
-      {icon ? <Ionicons name={icon} size={15} color={selected ? t.bg : t.textSecondary} /> : null}
-      <RNText style={{ color: selected ? t.bg : t.text, fontWeight: '600', fontSize: 14 }}>{label}</RNText>
+      {icon ? <Ionicons name={icon} size={14} color={fg} /> : null}
+      <RNText style={{ color: fg, fontFamily: fonts.display, fontSize: 13 }}>{label}</RNText>
     </Tap>
   )
 }
 
+/** Row of pills; the active one takes the key. */
 export const Segmented = <T extends string>({ options, value, onChange }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void }) => {
   const t = useTheme()
   return (
-    <View style={{ flexDirection: 'row', backgroundColor: t.surface2, borderRadius: radius.pill, padding: 4, borderWidth: 1, borderColor: t.border }}>
+    <View style={{ flexDirection: 'row', gap: 8 }}>
       {options.map((o) => {
         const active = o.value === value
         return (
@@ -312,13 +352,14 @@ export const Segmented = <T extends string>({ options, value, onChange }: { opti
             key={o.value}
             accessibilityRole="button"
             accessibilityLabel={o.label}
+            accessibilityState={{ selected: active }}
             onPress={() => {
               Haptics.selectionAsync()
               onChange(o.value)
             }}
-            style={{ flex: 1, height: 36, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: active ? t.surface3 : 'transparent' }}
+            style={{ paddingHorizontal: 16, height: 34, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: active ? t.accent : t.surface2 }}
           >
-            <RNText style={{ color: active ? t.text : t.textSecondary, fontWeight: active ? '700' : '500', fontSize: 14 }}>{o.label}</RNText>
+            <RNText style={{ color: active ? t.accentText : t.text, fontFamily: fonts.display, fontSize: 13 }}>{o.label}</RNText>
           </Pressable>
         )
       })}
@@ -341,12 +382,10 @@ export const Input = forwardRef<TextInput, TextInputProps & { label?: string; hi
         ref={ref}
         placeholderTextColor={t.textTertiary}
         selectionColor={t.accent}
-        keyboardAppearance={t.scheme}
+        cursorColor={t.accent}
+        keyboardAppearance="dark"
         {...rest}
-        style={[
-          { height: 54, borderRadius: radius.md, backgroundColor: t.surface2, borderWidth: 1, borderColor: t.border, paddingHorizontal: 16, color: t.text, fontSize: 16.5 },
-          style,
-        ]}
+        style={[{ height: 54, borderRadius: radius.md, backgroundColor: t.surface, paddingHorizontal: 16, color: t.text, fontSize: 16, fontFamily: fonts.textMedium }, style]}
       />
       {hint ? (
         <Text variant="caption" tone="tertiary">
@@ -391,7 +430,7 @@ export const Row = ({
   testID?: string
 }) => {
   const body = (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 13 }}>
       {left}
       <View style={{ flex: 1, gap: 2 }}>
         <Text variant="bodyStrong" numberOfLines={1}>
@@ -407,7 +446,7 @@ export const Row = ({
     </View>
   )
   return onPress ? (
-    <Tap testID={testID} onPress={onPress} scaleTo={0.985} haptic="none" accessibilityRole="button" accessibilityLabel={title}>
+    <Tap testID={testID} onPress={onPress} scaleTo={0.99} haptic="none" accessibilityRole="button" accessibilityLabel={title}>
       {body}
     </Tap>
   ) : (
@@ -415,47 +454,38 @@ export const Row = ({
   )
 }
 
-export const IconBubble = ({ emoji, color, size = 42 }: { emoji: string; color?: string; size?: number }) => {
-  const t = useTheme()
-  return (
-    <View style={{ width: size, height: size, borderRadius: size * 0.34, backgroundColor: color ? `${color}22` : t.surface2, alignItems: 'center', justifyContent: 'center' }}>
-      <RNText style={{ fontSize: size * 0.46 }}>{emoji}</RNText>
-    </View>
-  )
-}
-
 export const Badge = ({ label, tone = 'neutral' }: { label: string; tone?: 'neutral' | 'positive' | 'negative' | 'accent' }) => {
   const t = useTheme()
-  const bg = { neutral: t.surface2, positive: t.positiveSoft, negative: t.negativeSoft, accent: t.accentSoft }[tone]
-  const fg = { neutral: t.textSecondary, positive: t.positive, negative: t.negative, accent: t.scheme === 'light' ? '#4D7C0F' : t.accent }[tone]
+  const bg = tone === 'accent' ? t.accent : t.surface2
+  const fg = tone === 'accent' ? t.accentText : tone === 'positive' ? t.accent : t.textSecondary
   return (
-    <View style={{ paddingHorizontal: 9, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: bg }}>
-      <RNText style={{ color: fg, fontSize: 11.5, fontWeight: '700' }}>{label}</RNText>
+    <View style={{ paddingHorizontal: 9, height: 22, justifyContent: 'center', borderRadius: radius.pill, backgroundColor: bg }}>
+      <RNText style={{ color: fg, fontSize: 11.5, fontFamily: fonts.textBold }}>{label}</RNText>
     </View>
   )
 }
 
-export const Empty = ({ emoji, title, body, action }: { emoji: string; title: string; body?: string; action?: ReactNode }) => (
-  <View style={{ alignItems: 'center', paddingVertical: 36, paddingHorizontal: 24, gap: 10 }}>
-    <RNText style={{ fontSize: 44 }}>{emoji}</RNText>
-    <Text variant="subheading" style={{ textAlign: 'center' }}>
+/** Empty state: a short line in the display face, one sentence of help, one action. No emoji. */
+export const Empty = ({ title, body, action }: { title: string; body?: string; action?: ReactNode }) => (
+  <View style={{ alignItems: 'center', paddingVertical: 40, paddingHorizontal: 24, gap: 10 }}>
+    <Text variant="heading" tone="accent" style={{ textAlign: 'center' }}>
       {title}
     </Text>
     {body ? (
-      <Text variant="label" tone="secondary" style={{ textAlign: 'center', lineHeight: 20 }}>
+      <Text variant="body" tone="secondary" style={{ textAlign: 'center', maxWidth: 300 }}>
         {body}
       </Text>
     ) : null}
-    {action ? <View style={{ marginTop: 8 }}>{action}</View> : null}
+    {action ? <View style={{ marginTop: 10 }}>{action}</View> : null}
   </View>
 )
 
-/** Thin animated progress bar (budgets etc). */
-export const Progress = ({ value, color, height = 8 }: { value: number; color?: string; height?: number }) => {
+/** Thin progress line (budgets). Linear fill, round caps — like a story timer. */
+export const Progress = ({ value, color, height = 4 }: { value: number; color?: string; height?: number }) => {
   const t = useTheme()
-  const style = useAnimatedStyle(() => ({ width: withTiming(`${Math.min(100, Math.max(0, value * 100))}%`, { duration: 600 }) }))
+  const style = useAnimatedStyle(() => ({ width: withTiming(`${Math.min(100, Math.max(0, value * 100))}%`, { duration: 650, easing: EASE_OUT }) }))
   return (
-    <View style={{ height, borderRadius: height, backgroundColor: t.surface3, overflow: 'hidden' }}>
+    <View style={{ height, borderRadius: height, backgroundColor: t.track, overflow: 'hidden' }}>
       <Animated.View style={[{ height, borderRadius: height, backgroundColor: color ?? t.accent }, style]} />
     </View>
   )

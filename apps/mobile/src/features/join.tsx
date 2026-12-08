@@ -2,12 +2,14 @@ import { groupTables, type GroupMember } from '@splitter/schema'
 import { router } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, View } from 'react-native'
-import Animated, { FadeInDown } from 'react-native-reanimated'
+import Animated from 'react-native-reanimated'
 
 import { claimMembership, joinGroup } from '../lib/actions.ts'
 import { useTheme } from '../theme/index.tsx'
+import { GroupCover } from '../ui/art.tsx'
 import { toast } from '../ui/layout.tsx'
-import { Avatar, Button, Card, Empty, Tap, Text } from '../ui/primitives.tsx'
+import { rise } from '../ui/motion.ts'
+import { Avatar, Button, Divider, Empty, Tap, Text } from '../ui/primitives.tsx'
 
 /** Join with an invite code, then pick which placeholder member you are (or join as new). */
 export const JoinFlow = ({ code }: { code: string }) => {
@@ -51,21 +53,24 @@ export const JoinFlow = ({ code }: { code: string }) => {
         <Text tone="secondary">Joining and syncing the group…</Text>
       </View>
     )
-  if (state.status === 'error') return <Empty emoji="🤔" title="Couldn't join" body={state.message} action={<Button title="Close" size="md" onPress={() => router.back()} />} />
+  if (state.status === 'error') return <Empty title="Couldn’t join" body={state.message} action={<Button title="Close" size="md" variant="white" onPress={() => router.back()} />} />
 
   return (
-    <Animated.View entering={FadeInDown.springify().damping(16)} style={{ gap: 16, padding: 20 }}>
+    <Animated.View entering={rise(0, 48)} style={{ gap: 20, padding: 20 }}>
       <View style={{ alignItems: 'center', gap: 10 }}>
-        <Avatar name={state.name} emoji={state.emoji} size={72} />
-        <Text variant="title">{state.name}</Text>
-        <Text variant="label" tone="secondary" style={{ textAlign: 'center' }}>
+        <GroupCover id={state.groupId} name={state.name} size={84} />
+        <Text variant="title" tone="accent">
+          {state.name}
+        </Text>
+        <Text variant="body" tone="secondary" style={{ textAlign: 'center' }}>
           {state.members.length ? 'Which one is you? Your past expenses stay attached.' : 'Join as a new member.'}
         </Text>
       </View>
       {state.members.length ? (
-        <Card style={{ paddingVertical: 4 }}>
-          {state.members.map((m) => (
+        <View>
+          {state.members.map((m, i) => (
             <Tap key={m.id} testID={`claim-${m.name}`} onPress={() => choose(m.id)} disabled={busy} haptic="medium" accessibilityLabel={`I'm ${m.name}`}>
+              {i > 0 ? <Divider inset={52} /> : null}
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 }}>
                 <Avatar name={m.name} size={40} />
                 <Text variant="bodyStrong" style={{ flex: 1 }}>
@@ -74,9 +79,9 @@ export const JoinFlow = ({ code }: { code: string }) => {
               </View>
             </Tap>
           ))}
-        </Card>
+        </View>
       ) : null}
-      <Button testID="join-as-new" title={state.members.length ? "I'm not listed — join as new" : 'Join group'} variant={state.members.length ? 'secondary' : 'primary'} loading={busy} onPress={() => choose(null)} />
+      <Button testID="join-as-new" title={state.members.length ? 'I’m not listed. Join as new' : 'Join group'} variant={state.members.length ? 'secondary' : 'primary'} loading={busy} onPress={() => choose(null)} />
     </Animated.View>
   )
 }

@@ -11,12 +11,12 @@ import { relative } from '../../lib/dates.ts'
 import { useSession } from '../../lib/session.ts'
 import { radius, useTheme } from '../../theme/index.tsx'
 import { Header, Screen, toast } from '../../ui/layout.tsx'
-import { Badge, Button, Card, SectionHeader, Tap, Text } from '../../ui/primitives.tsx'
+import { Badge, Button, Card, SectionHeader, Tap, Text, Tile } from '../../ui/primitives.tsx'
 
 const STEPS = [
-  'Gmail → Settings → Forwarding and POP/IMAP → Add a forwarding address',
+  'In Gmail, open Settings, then Forwarding and POP/IMAP, and add a forwarding address.',
   'Paste your Splitter address below. The confirmation code shows up here.',
-  'Create a filter: From your banks’ alert addresses → Forward to your Splitter address.',
+  'Create a filter for your banks’ alert addresses that forwards to your Splitter address.',
 ]
 
 export default function Mail() {
@@ -66,15 +66,18 @@ export default function Mail() {
   }
 
   return (
-    <Screen header={<Header title="Mail & bank alerts" />}>
-      <Text variant="label" tone="secondary" style={{ lineHeight: 21 }}>
-        Splitter only reads bank & card alert emails, keeps the parsed amount/merchant/date, and never stores the email itself.
+    <Screen header={<Header title="Mail and bank alerts" />}>
+      <Text variant="display" tone="accent" style={{ marginTop: 8 }}>
+        Let your bank do the typing.
+      </Text>
+      <Text variant="body" tone="secondary" style={{ marginTop: 10 }}>
+        Splitter reads only bank and card alerts. It keeps the amount, merchant and date, and never stores the email.
       </Text>
 
       {!status && !error ? <ActivityIndicator style={{ marginTop: 30 }} color={t.accent} /> : null}
       {error ? (
         <Card style={{ marginTop: 20 }}>
-          <Text tone="negative">{error}</Text>
+          <Text tone="accent">{error}</Text>
         </Card>
       ) : null}
 
@@ -83,12 +86,10 @@ export default function Mail() {
           <SectionHeader title="Gmail" />
           <Card style={{ gap: 14 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: t.surface2, alignItems: 'center', justifyContent: 'center' }}>
-                <Ionicons name="logo-google" size={22} color={t.text} />
-              </View>
+              <Tile icon="logo-google" />
               <View style={{ flex: 1, gap: 2 }}>
                 <Text variant="bodyStrong">{status.gmail?.email ?? 'Connect Gmail'}</Text>
-                <Text variant="caption" tone="tertiary">
+                <Text variant="caption" tone="secondary">
                   {status.gmail
                     ? status.gmail.status === 'active'
                       ? `${status.gmail.push ? 'Real-time' : 'Checked every 10 min'} · last ${status.gmail.lastSyncAt ? relative(status.gmail.lastSyncAt) : 'never'}`
@@ -96,11 +97,11 @@ export default function Mail() {
                     : 'Read-only access, alerts only'}
                 </Text>
               </View>
-              {status.gmail ? <Badge label={status.gmail.status === 'active' ? 'On' : 'Fix'} tone={status.gmail.status === 'active' ? 'positive' : 'negative'} /> : null}
+              {status.gmail ? <Badge label={status.gmail.status === 'active' ? 'On' : 'Fix'} tone={status.gmail.status === 'active' ? 'positive' : 'accent'} /> : null}
             </View>
             {status.gmail ? (
               <View style={{ flexDirection: 'row', gap: 10 }}>
-                <Button title="Check now" icon="refresh" size="md" variant="secondary" style={{ flex: 1 }} loading={syncing} onPress={syncNow} />
+                <Button title="Check now" size="md" variant="secondary" style={{ flex: 1 }} loading={syncing} onPress={syncNow} />
                 <Button
                   title="Disconnect"
                   size="md"
@@ -117,13 +118,13 @@ export default function Mail() {
             ) : status.googleConfigured ? (
               <Button title="Connect Gmail" icon="logo-google" size="md" onPress={connectGmail} />
             ) : (
-              <Text variant="caption" tone="tertiary">
-                Gmail connect isn't configured on this server yet (needs a Google OAuth client). Use forwarding below — it works with any mail provider.
+              <Text variant="caption" tone="secondary">
+                Gmail connect isn’t set up on this server yet (it needs a Google OAuth client). Forwarding below works with any mail provider.
               </Text>
             )}
           </Card>
 
-          <SectionHeader title="Forward alerts (any provider)" />
+          <SectionHeader title="Or forward them" />
           <Card style={{ gap: 14 }}>
             <Tap
               onPress={async () => {
@@ -151,10 +152,10 @@ export default function Mail() {
             ) : null}
             {STEPS.map((s, i) => (
               <View key={i} style={{ flexDirection: 'row', gap: 10 }}>
-                <Text variant="label" tone="accent" style={{ width: 18 }}>
-                  {i + 1}.
+                <Text variant="body" tone="secondary" style={{ width: 20, fontSize: 18 }}>
+                  {i + 1}
                 </Text>
-                <Text variant="label" tone="secondary" style={{ flex: 1, lineHeight: 20 }}>
+                <Text variant="body" style={{ flex: 1 }}>
                   {s}
                 </Text>
               </View>

@@ -3,19 +3,22 @@ import { create } from 'zustand'
 
 /** Device-local preferences persisted in a tiny SQLite key-value store. */
 export type Prefs = {
-  theme: 'system' | 'dark' | 'light' | 'oled'
+  /** Ground colour. The app is dark-only by design. */
+  theme: 'dark' | 'black'
   hideAmounts: boolean
   appLock: boolean
   notificationsAsked: boolean
 }
 
-const DEFAULTS: Prefs = { theme: 'system', hideAmounts: false, appLock: false, notificationsAsked: false }
+const DEFAULTS: Prefs = { theme: 'dark', hideAmounts: false, appLock: false, notificationsAsked: false }
 const KEY = 'splitter.prefs'
 
 const load = (): Prefs => {
   try {
     const raw = Storage.getItemSync(KEY)
-    return raw ? { ...DEFAULTS, ...JSON.parse(raw) } : DEFAULTS
+    if (!raw) return DEFAULTS
+    const p = { ...DEFAULTS, ...JSON.parse(raw) } as Omit<Prefs, 'theme'> & { theme: string }
+    return { ...p, theme: p.theme === 'oled' || p.theme === 'black' ? 'black' : 'dark' }
   } catch {
     return DEFAULTS
   }

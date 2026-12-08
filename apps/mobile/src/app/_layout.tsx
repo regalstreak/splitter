@@ -1,7 +1,8 @@
 import '../polyfill.ts'
 
-import { DarkTheme, DefaultTheme, ThemeProvider as NavThemeProvider } from '@react-navigation/native'
+import { DarkTheme, ThemeProvider as NavThemeProvider } from '@react-navigation/native'
 import { StoreRegistryProvider } from '@livestore/react'
+import { useFonts } from 'expo-font'
 import * as SplashScreen from 'expo-splash-screen'
 import { Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
@@ -17,9 +18,21 @@ import { ToastHost } from '../ui/layout.tsx'
 
 SplashScreen.preventAutoHideAsync().catch(() => {})
 
+const FONTS = {
+  SplitterDisplayBlack: require('../../assets/fonts/Display-Black.ttf'),
+  SplitterDisplayLight: require('../../assets/fonts/Display-Light.ttf'),
+  SplitterHeroBlack: require('../../assets/fonts/Hero-Black.ttf'),
+  SplitterTextRegular: require('../../assets/fonts/Text-Regular.ttf'),
+  SplitterTextMedium: require('../../assets/fonts/Text-Medium.ttf'),
+  SplitterTextSemiBold: require('../../assets/fonts/Text-SemiBold.ttf'),
+  SplitterTextBold: require('../../assets/fonts/Text-Bold.ttf'),
+}
+
 const Root = () => {
   const t = useTheme()
-  const { ready, session, load } = useSession()
+  const { ready: sessionReady, session, load } = useSession()
+  const [fontsLoaded, fontError] = useFonts(FONTS)
+  const ready = sessionReady && (fontsLoaded || Boolean(fontError))
 
   useEffect(() => {
     load()
@@ -34,7 +47,7 @@ const Root = () => {
   }, [ready])
 
   const navTheme = useMemo(() => {
-    const base = t.scheme === 'dark' ? DarkTheme : DefaultTheme
+    const base = DarkTheme
     return { ...base, colors: { ...base.colors, background: t.bg, card: t.bg, text: t.text, border: t.border, primary: t.accent } }
   }, [t])
 
@@ -42,7 +55,7 @@ const Root = () => {
 
   return (
     <NavThemeProvider value={navTheme}>
-      <StatusBar style={t.scheme === 'dark' ? 'light' : 'dark'} />
+      <StatusBar style="light" />
       <StoreRegistryProvider storeRegistry={storeRegistry}>
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg } }}>
           <Stack.Protected guard={!session}>

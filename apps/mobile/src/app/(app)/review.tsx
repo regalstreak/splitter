@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons'
 import { categoryOf, formatMoney, suggestGroup } from '@splitter/core'
 import type { Txn } from '@splitter/schema'
 import * as Haptics from 'expo-haptics'
@@ -6,7 +5,7 @@ import { router } from 'expo-router'
 import { useMemo } from 'react'
 import { useWindowDimensions, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
-import Animated, { FadeIn, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming, ZoomIn } from 'react-native-reanimated'
+import Animated, { FadeIn, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { getHints, setTxnStatus, splitTxnEqually } from '../../lib/actions.ts'
@@ -15,8 +14,10 @@ import { useHub } from '../../lib/hub.tsx'
 import { needsReview, reviewTxns$ } from '../../lib/spend.ts'
 import { useUserStore } from '../../lib/stores.ts'
 import { radius, useTheme } from '../../theme/index.tsx'
+import { Field } from '../../ui/art.tsx'
+import { EASE_OUT, rise } from '../../ui/motion.ts'
 import { Header, Money, toast } from '../../ui/layout.tsx'
-import { Badge, Button, Empty, IconBubble, Text } from '../../ui/primitives.tsx'
+import { Badge, Button, Empty, Text } from '../../ui/primitives.tsx'
 
 const SwipeCard = ({ txn, suggestion, onSplit, onPersonal }: { txn: Txn; suggestion: { groupId: string; groupName: string; emoji?: string } | null; onSplit: () => void; onPersonal: () => void }) => {
   const t = useTheme()
@@ -40,50 +41,41 @@ const SwipeCard = ({ txn, suggestion, onSplit, onPersonal }: { txn: Txn; suggest
       const threshold = width * 0.28
       if (Math.abs(e.translationX) > threshold || Math.abs(e.velocityX) > 900) {
         const dir = e.translationX > 0 ? 1 : -1
-        x.value = withTiming(dir * width * 1.4, { duration: 220 }, () => runOnJS(fly)(dir as 1 | -1))
+        x.value = withTiming(dir * width * 1.4, { duration: 170 }, () => runOnJS(fly)(dir as 1 | -1))
       } else {
-        x.value = withSpring(0, { damping: 15 })
-        y.value = withSpring(0, { damping: 15 })
+        x.value = withTiming(0, { duration: 300, easing: EASE_OUT })
+        y.value = withTiming(0, { duration: 300, easing: EASE_OUT })
       }
     })
 
   const style = useAnimatedStyle(() => ({
-    transform: [{ translateX: x.value }, { translateY: y.value }, { rotate: `${interpolate(x.value, [-width, width], [-14, 14])}deg` }],
+    transform: [{ translateX: x.value }, { translateY: y.value }, { rotate: `${interpolate(x.value, [-width, width], [-6, 6])}deg` }],
   }))
   const splitHint = useAnimatedStyle(() => ({ opacity: interpolate(x.value, [0, 100], [0, 1], 'clamp') }))
   const personalHint = useAnimatedStyle(() => ({ opacity: interpolate(x.value, [-100, 0], [1, 0], 'clamp') }))
 
   return (
     <GestureDetector gesture={pan}>
-      <Animated.View entering={ZoomIn.springify().damping(16)} style={{ width: '100%' }}>
+      <Animated.View entering={rise(0, 48)} style={{ width: '100%' }}>
        <Animated.View style={style}>
-        <View style={{ borderRadius: radius.xl, backgroundColor: t.surface, borderWidth: 1, borderColor: t.borderStrong, padding: 24, gap: 20, minHeight: 360, justifyContent: 'space-between' }}>
+        <View style={{ borderRadius: radius.xl, backgroundColor: t.surface, overflow: 'hidden', padding: 24, gap: 20, minHeight: 400, justifyContent: 'space-between' }}>
+          <Field kind="arcs" height={170} />
           <Animated.View style={[{ position: 'absolute', top: 24, left: 24, zIndex: 2 }, splitHint]}>
-            <Badge label={suggestion ? `SPLIT · ${suggestion.groupName}` : 'SPLIT'} tone="accent" />
+            <Badge label={suggestion ? `Split · ${suggestion.groupName}` : 'Split'} tone="accent" />
           </Animated.View>
           <Animated.View style={[{ position: 'absolute', top: 24, right: 24, zIndex: 2 }, personalHint]}>
-            <Badge label="PERSONAL" />
+            <Badge label="Personal" />
           </Animated.View>
-          <View style={{ alignItems: 'center', gap: 12, marginTop: 28 }}>
-            <IconBubble emoji={cat.emoji} color={cat.color} size={72} />
-            <Text variant="heading" style={{ textAlign: 'center' }} numberOfLines={2}>
+          <View style={{ alignItems: 'center', gap: 6, marginTop: 120 }}>
+            <Text variant="eyebrow" tone="accent">
+              {cat.label}
+            </Text>
+            <Text variant="title" style={{ textAlign: 'center' }} numberOfLines={2}>
               {txn.merchant}
             </Text>
-            <Money amount={txn.amount} currency={txn.currency} variant="hero" />
-            <Text variant="label" tone="secondary">
-              {dayLabel(txn.occurredAt)} · {time(txn.occurredAt)}
-            </Text>
-            <View style={{ flexDirection: 'row', gap: 6 }}>
-              {txn.accountLabel ? <Badge label={txn.accountLabel} /> : null}
-              <Badge label={cat.label} />
-            </View>
-          </View>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <Text variant="caption" tone="tertiary">
-              ← personal
-            </Text>
-            <Text variant="caption" tone="tertiary">
-              split →
+            <Money amount={txn.amount} currency={txn.currency} variant="hero" tone="accent" />
+            <Text variant="body" tone="secondary">
+              {[txn.accountLabel, `${dayLabel(txn.occurredAt)}, ${time(txn.occurredAt)}`].filter(Boolean).join(' · ')}
             </Text>
           </View>
         </View>
@@ -129,7 +121,7 @@ export default function Review() {
       <Header title={queue.length ? `${queue.length} to review` : 'Review'} />
       {!current ? (
         <Animated.View entering={FadeIn} style={{ flex: 1, justifyContent: 'center' }}>
-          <Empty emoji="🎉" title="Inbox zero" body="Every transaction is split or marked personal." action={<Button title="Done" size="md" onPress={() => router.back()} />} />
+          <Empty title="Inbox zero" body="Every transaction is split or marked personal." action={<Button title="Done" size="md" variant="white" onPress={() => router.back()} />} />
         </Animated.View>
       ) : (
         <>
@@ -139,8 +131,7 @@ export default function Review() {
           <View style={{ paddingHorizontal: 20, paddingBottom: Math.max(insets.bottom, 16), gap: 10 }}>
             <Button
               testID="review-split"
-              title={suggestion ? `Split with ${suggestion.emoji ?? ''} ${suggestion.groupName}`.replace(/\s+/g, ' ') : 'Split…'}
-              icon="people"
+              title={suggestion ? `Split with ${suggestion.groupName}` : 'Split…'}
               onPress={() => split(current)}
             />
             <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -153,16 +144,13 @@ export default function Review() {
                 style={{ width: 56 }}
                 onPress={() => {
                   setTxnStatus(userStore, current.id, 'ignored')
-                  toast('Ignored — not counted as spend')
+                  toast('Ignored. Not counted as spend.')
                 }}
               />
             </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-              <Ionicons name="hand-left-outline" size={14} color={t.textTertiary} />
-              <Text variant="caption" tone="tertiary">
-                Swipe right to split, left for personal
-              </Text>
-            </View>
+            <Text variant="caption" style={{ textAlign: 'center' }}>
+              Swipe right to split, left if it’s yours
+            </Text>
           </View>
         </>
       )}

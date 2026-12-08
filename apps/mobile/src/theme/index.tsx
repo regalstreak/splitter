@@ -1,20 +1,23 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react'
-import { useColorScheme } from 'react-native'
 
 import { usePrefs } from '../lib/prefs.ts'
-import { palettes, type Palette } from './tokens.ts'
+import { makePalette, type KeyName, type Palette } from './tokens.ts'
 
 export * from './tokens.ts'
 
-const ThemeContext = createContext<Palette>(palettes.dark)
+const ThemeContext = createContext<Palette>(makePalette('dark', 'lime'))
 
+/** App-wide ground (dark / black). Default key is lime, Splitter's brand colour. */
 export const ThemeProvider = ({ children }: { children: ReactNode }) => {
-  const system = useColorScheme()
-  const pref = usePrefs((s) => s.theme)
-  const palette = useMemo(() => {
-    if (pref === 'system') return system === 'light' ? palettes.light : palettes.dark
-    return palettes[pref]
-  }, [pref, system])
+  const ground = usePrefs((s) => s.theme)
+  const palette = useMemo(() => makePalette(ground, 'lime'), [ground])
+  return <ThemeContext.Provider value={palette}>{children}</ThemeContext.Provider>
+}
+
+/** Sets the key colour for everything below it. One key per screen. */
+export const KeyScope = ({ k, children }: { k: KeyName; children: ReactNode }) => {
+  const ground = usePrefs((s) => s.theme)
+  const palette = useMemo(() => makePalette(ground, k), [ground, k])
   return <ThemeContext.Provider value={palette}>{children}</ThemeContext.Provider>
 }
 

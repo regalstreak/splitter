@@ -4,6 +4,7 @@ import Animated, { useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay
 import Svg, { Circle, G } from 'react-native-svg'
 
 import { useTheme } from '../theme/index.tsx'
+import { EASE_OUT } from './motion.ts'
 import { Text } from './primitives.tsx'
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle)
@@ -52,10 +53,10 @@ export const Donut = ({ slices, size = 200, stroke = 18, center }: { slices: Sli
 const Bar = ({ ratio, color, delay, height }: { ratio: number; color: string; delay: number; height: number }) => {
   const h = useSharedValue(0)
   useEffect(() => {
-    h.value = withDelay(delay, withTiming(Math.max(ratio > 0 ? 3 : 0, ratio * height), { duration: 500, easing: Easing.out(Easing.cubic) }))
+    h.value = withDelay(delay, withTiming(Math.max(ratio > 0 ? 3 : 2, ratio * height), { duration: 650, easing: EASE_OUT }))
   }, [ratio, delay, height, h])
   const style = useAnimatedStyle(() => ({ height: h.value }))
-  return <Animated.View style={[{ width: '100%', borderRadius: 4, backgroundColor: color }, style]} />
+  return <Animated.View style={[{ width: '100%', borderRadius: 2, backgroundColor: color }, style]} />
 }
 
 /** Simple animated vertical bars (daily spend). */
@@ -67,7 +68,7 @@ export const Bars = ({ values, height = 90, highlight, labels }: { values: numbe
       <View style={{ height, flexDirection: 'row', alignItems: 'flex-end', gap: 3 }}>
         {values.map((v, i) => (
           <View key={i} style={{ flex: 1, height, justifyContent: 'flex-end' }}>
-            <Bar ratio={v / max} color={i === highlight ? t.accent : v > 0 ? t.surface3 : t.surface2} delay={i * 12} height={height} />
+            <Bar ratio={v / max} color={i === highlight ? '#FFFFFF' : v > 0 ? t.accent : t.surface2} delay={i * 12} height={height} />
           </View>
         ))}
       </View>

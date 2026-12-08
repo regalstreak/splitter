@@ -13,13 +13,14 @@ import { usePrefs } from '../../lib/prefs.ts'
 import { useMe, useSession } from '../../lib/session.ts'
 import { useUserStore } from '../../lib/stores.ts'
 import { useTheme } from '../../theme/index.tsx'
+import { Mark } from '../../ui/art.tsx'
 import { Button, Text } from '../../ui/primitives.tsx'
 
 const Loading = () => {
   const t = useTheme()
   return (
     <View style={{ flex: 1, backgroundColor: t.bg, alignItems: 'center', justifyContent: 'center' }}>
-      <ActivityIndicator color={t.accent} />
+      <ActivityIndicator color="#FFFFFF" />
     </View>
   )
 }
@@ -100,9 +101,11 @@ const LockGate = ({ children }: { children: ReactNode }) => {
   if (!enabled || !locked) return <>{children}</>
   return (
     <View style={{ flex: 1, backgroundColor: t.bg, alignItems: 'center', justifyContent: 'center', gap: 20, padding: 32 }}>
-      <Text style={{ fontSize: 48 }}>🔒</Text>
-      <Text variant="heading">Splitter is locked</Text>
-      <Button title="Unlock" icon="finger-print" onPress={unlock} />
+      <Mark size={48} />
+      <Text variant="title" tone="accent">
+        Splitter is locked
+      </Text>
+      <Button title="Unlock" onPress={unlock} />
       <Button title="Sign out" variant="ghost" onPress={() => useSession.getState().signOut()} />
     </View>
   )

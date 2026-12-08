@@ -4,6 +4,7 @@ import { groupTables } from '@splitter/schema'
 import { router, useLocalSearchParams } from 'expo-router'
 import { Suspense, useMemo } from 'react'
 import { ActivityIndicator, Alert, View } from 'react-native'
+import Animated from 'react-native-reanimated'
 
 import { deleteExpense } from '../../../../lib/actions.ts'
 import { dayLabel, time } from '../../../../lib/dates.ts'
@@ -11,12 +12,13 @@ import { useGroupSummary } from '../../../../lib/hub.tsx'
 import { useGroupStore } from '../../../../lib/stores.ts'
 import { useTheme } from '../../../../theme/index.tsx'
 import { Header, Money, Screen, toast } from '../../../../ui/layout.tsx'
-import { Avatar, Badge, Button, Card, Divider, IconBubble, SectionHeader, Text } from '../../../../ui/primitives.tsx'
+import { rise } from '../../../../ui/motion.ts'
+import { Avatar, Badge, Button, Divider, SectionHeader, Text } from '../../../../ui/primitives.tsx'
 
 export default function ExpenseDetailScreen() {
   const { groupId, id } = useLocalSearchParams<{ groupId: string; id: string }>()
   return (
-    <Suspense fallback={<ActivityIndicator style={{ flex: 1 }} />}>
+    <Suspense fallback={<ActivityIndicator style={{ flex: 1 }} color="#FFFFFF" />}>
       <ExpenseDetail groupId={groupId!} id={id!} />
     </Suspense>
   )
@@ -46,25 +48,30 @@ const ExpenseDetail = ({ groupId, id }: { groupId: string; id: string }) => {
           right={!deleted ? <Button title="Edit" size="sm" variant="secondary" onPress={() => router.push(`/expense/new?groupId=${groupId}&expenseId=${id}`)} /> : undefined}
         />
       }
+      art="arcs"
+      artHeight={320}
     >
-      <View style={{ alignItems: 'center', gap: 10, marginBottom: 18 }}>
-        <IconBubble emoji={cat.emoji} color={cat.color} size={64} />
-        <Text variant="heading" style={{ textAlign: 'center' }}>
+      <Animated.View entering={rise(0, 48)} style={{ alignItems: 'center', gap: 4, marginTop: 56, marginBottom: 8 }}>
+        <Text variant="eyebrow" tone="accent">
+          {cat.label}
+        </Text>
+        <Text variant="title" style={{ textAlign: 'center' }}>
           {expense.description}
         </Text>
-        <Money amount={expense.amount} currency={expense.currency} variant="display" />
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Badge label={cat.label} />
-          {expense.sourceTxnId ? <Badge label="From bank alert" tone="accent" /> : null}
-          {deleted ? <Badge label="Deleted" tone="negative" /> : null}
-        </View>
-        <Text variant="caption" tone="tertiary">
-          {dayLabel(expense.spentAt)} · {time(expense.spentAt)} · added by {nameOf(expense.createdBy)}
+        <Money amount={expense.amount} currency={expense.currency} variant="hero" tone="accent" />
+        <Text variant="body" tone="secondary" style={{ textAlign: 'center' }}>
+          {dayLabel(expense.spentAt)}, {time(expense.spentAt)} · added by {nameOf(expense.createdBy).replace(/^You$/, 'you')}
         </Text>
-      </View>
+        {expense.sourceTxnId || deleted ? (
+          <View style={{ flexDirection: 'row', gap: 6, marginTop: 10 }}>
+            {expense.sourceTxnId ? <Badge label="From a bank alert" /> : null}
+            {deleted ? <Badge label="Deleted" tone="accent" /> : null}
+          </View>
+        ) : null}
+      </Animated.View>
 
       <SectionHeader title="Paid by" />
-      <Card style={{ paddingVertical: 4 }}>
+      <View>
         {payers.map((p, i) => (
           <View key={p.id}>
             {i > 0 ? <Divider inset={50} /> : null}
@@ -77,10 +84,10 @@ const ExpenseDetail = ({ groupId, id }: { groupId: string; id: string }) => {
             </View>
           </View>
         ))}
-      </Card>
+      </View>
 
       <SectionHeader title={`Split ${expense.splitType === 'equal' ? 'equally' : `by ${expense.splitType}`}`} />
-      <Card style={{ paddingVertical: 4 }}>
+      <View>
         {shares.map((s, i) => (
           <View key={s.id}>
             {i > 0 ? <Divider inset={50} /> : null}
@@ -89,16 +96,16 @@ const ExpenseDetail = ({ groupId, id }: { groupId: string; id: string }) => {
               <View style={{ flex: 1 }}>
                 <Text variant="bodyStrong">{nameOf(s.memberId)}</Text>
                 {s.weight !== null ? (
-                  <Text variant="caption" tone="tertiary">
+                  <Text variant="caption" tone="secondary">
                     {expense.splitType === 'percent' ? `${s.weight}%` : `${s.weight} share${s.weight === 1 ? '' : 's'}`}
                   </Text>
                 ) : null}
               </View>
-              <Money amount={s.amount} currency={expense.currency} tone={s.memberId === me ? 'primary' : 'secondary'} />
+              <Money amount={s.amount} currency={expense.currency} tone={s.memberId === me ? 'accent' : 'primary'} />
             </View>
           </View>
         ))}
-      </Card>
+      </View>
 
       {expense.updatedAt !== expense.createdAt ? (
         <Text variant="caption" tone="tertiary" style={{ marginTop: 14, textAlign: 'center' }}>
@@ -111,7 +118,6 @@ const ExpenseDetail = ({ groupId, id }: { groupId: string; id: string }) => {
           <Button
             title="Delete expense"
             variant="danger"
-            icon="trash"
             onPress={() =>
               Alert.alert('Delete this expense?', `${expense.description} · ${formatMoney(expense.amount, expense.currency)}`, [
                 { text: 'Cancel', style: 'cancel' },

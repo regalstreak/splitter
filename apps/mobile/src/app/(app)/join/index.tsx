@@ -28,7 +28,7 @@ export default function JoinWithCode() {
             autoFocus
             style={{ fontSize: 24, letterSpacing: 4, textAlign: 'center', height: 64 }}
           />
-          <Button testID="join-submit" title="Join" icon="enter-outline" disabled={code.length < 6} onPress={() => setSubmitted(code)} />
+          <Button testID="join-submit" title="Join" disabled={code.length < 6} onPress={() => setSubmitted(code)} />
         </View>
       )}
     </View>

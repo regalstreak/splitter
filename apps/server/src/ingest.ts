@@ -107,7 +107,7 @@ export const notifyTxn = async (env: Env, userId: string, txn: InboxTxn) => {
     if (!txn.isP2P) return 0
     return sendPush(env, userId, {
       title: `${amount} from ${txn.merchant}`,
-      body: 'Received money — was this a settle-up?',
+      body: 'Money in. Was this someone paying you back?',
       data: { type: 'txn', txn },
       categoryId: 'txn_credit',
     })
@@ -119,8 +119,8 @@ export const notifyTxn = async (env: Env, userId: string, txn: InboxTxn) => {
   const title = txn.isP2P ? `${amount} paid to ${txn.merchant}` : `${amount} at ${txn.merchant}`
   const where = txn.accountLabel ? `${txn.accountLabel} · ` : ''
   const body = suggestion
-    ? `${where}Split with ${suggestion.emoji ?? ''} ${suggestion.groupName}?`.replace(/\s+/g, ' ')
-    : `${where}Tap to split or mark as personal`
+    ? `${where}Split with ${suggestion.groupName}?`
+    : `${where}Split it, or keep it as yours`
   return sendPush(env, userId, {
     title,
     body,
