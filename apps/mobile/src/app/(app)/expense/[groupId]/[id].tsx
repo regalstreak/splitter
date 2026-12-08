@@ -1,0 +1,135 @@
+import { queryDb } from '@livestore/livestore'
+import { categoryOf, formatMoney } from '@splitter/core'
+import { groupTables } from '@splitter/schema'
+import { router, useLocalSearchParams } from 'expo-router'
+import { Suspense, useMemo } from 'react'
+import { ActivityIndicator, Alert, View } from 'react-native'
+
+import { deleteExpense } from '../../../../lib/actions.ts'
+import { dayLabel, time } from '../../../../lib/dates.ts'
+import { useGroupSummary } from '../../../../lib/hub.tsx'
+import { useGroupStore } from '../../../../lib/stores.ts'
+import { useTheme } from '../../../../theme/index.tsx'
+import { Header, Money, Screen, toast } from '../../../../ui/layout.tsx'
+import { Avatar, Badge, Button, Card, Divider, IconBubble, SectionHeader, Text } from '../../../../ui/primitives.tsx'
+
+export default function ExpenseDetailScreen() {
+  const { groupId, id } = useLocalSearchParams<{ groupId: string; id: string }>()
+  return (
+    <Suspense fallback={<ActivityIndicator style={{ flex: 1 }} />}>
+      <ExpenseDetail groupId={groupId!} id={id!} />
+    </Suspense>
+  )
+}
+
+const ExpenseDetail = ({ groupId, id }: { groupId: string; id: string }) => {
+  const t = useTheme()
+  const store = useGroupStore(groupId)
+  const summary = useGroupSummary(groupId)
+  const expense = store.useQuery(useMemo(() => queryDb(groupTables.expenses.where({ id }).first()), [id]))
+  const splits = store.useQuery(useMemo(() => queryDb(groupTables.splits.where({ expenseId: id })), [id]))
+  const me = summary?.myMemberId
+  const members = summary?.members ?? []
+  const nameOf = (mid: string) => (mid === me ? 'You' : (members.find((m) => m.id === mid)?.name ?? 'Someone'))
+
+  if (!expense) return <Screen header={<Header />}><Text tone="secondary">This expense no longer exists.</Text></Screen>
+  const cat = categoryOf(expense.category)
+  const payers = splits.filter((s) => s.role === 'payer')
+  const shares = splits.filter((s) => s.role === 'share').sort((a, b) => b.amount - a.amount)
+  const deleted = expense.deletedAt !== null
+
+  return (
+    <Screen
+      header={
+        <Header
+          title=""
+          right={!deleted ? <Button title="Edit" size="sm" variant="secondary" onPress={() => router.push(`/expense/new?groupId=${groupId}&expenseId=${id}`)} /> : undefined}
+        />
+      }
+    >
+      <View style={{ alignItems: 'center', gap: 10, marginBottom: 18 }}>
+        <IconBubble emoji={cat.emoji} color={cat.color} size={64} />
+        <Text variant="heading" style={{ textAlign: 'center' }}>
+          {expense.description}
+        </Text>
+        <Money amount={expense.amount} currency={expense.currency} variant="display" />
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Badge label={cat.label} />
+          {expense.sourceTxnId ? <Badge label="From bank alert" tone="accent" /> : null}
+          {deleted ? <Badge label="Deleted" tone="negative" /> : null}
+        </View>
+        <Text variant="caption" tone="tertiary">
+          {dayLabel(expense.spentAt)} · {time(expense.spentAt)} · added by {nameOf(expense.createdBy)}
+        </Text>
+      </View>
+
+      <SectionHeader title="Paid by" />
+      <Card style={{ paddingVertical: 4 }}>
+        {payers.map((p, i) => (
+          <View key={p.id}>
+            {i > 0 ? <Divider inset={50} /> : null}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 }}>
+              <Avatar name={nameOf(p.memberId)} size={36} />
+              <Text variant="bodyStrong" style={{ flex: 1 }}>
+                {nameOf(p.memberId)}
+              </Text>
+              <Money amount={p.amount} currency={expense.currency} />
+            </View>
+          </View>
+        ))}
+      </Card>
+
+      <SectionHeader title={`Split ${expense.splitType === 'equal' ? 'equally' : `by ${expense.splitType}`}`} />
+      <Card style={{ paddingVertical: 4 }}>
+        {shares.map((s, i) => (
+          <View key={s.id}>
+            {i > 0 ? <Divider inset={50} /> : null}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 }}>
+              <Avatar name={nameOf(s.memberId)} size={36} />
+              <View style={{ flex: 1 }}>
+                <Text variant="bodyStrong">{nameOf(s.memberId)}</Text>
+                {s.weight !== null ? (
+                  <Text variant="caption" tone="tertiary">
+                    {expense.splitType === 'percent' ? `${s.weight}%` : `${s.weight} share${s.weight === 1 ? '' : 's'}`}
+                  </Text>
+                ) : null}
+              </View>
+              <Money amount={s.amount} currency={expense.currency} tone={s.memberId === me ? 'primary' : 'secondary'} />
+            </View>
+          </View>
+        ))}
+      </Card>
+
+      {expense.updatedAt !== expense.createdAt ? (
+        <Text variant="caption" tone="tertiary" style={{ marginTop: 14, textAlign: 'center' }}>
+          Last edited by {nameOf(expense.updatedBy)} · {dayLabel(expense.updatedAt)}
+        </Text>
+      ) : null}
+
+      {!deleted && me ? (
+        <View style={{ marginTop: 28 }}>
+          <Button
+            title="Delete expense"
+            variant="danger"
+            icon="trash"
+            onPress={() =>
+              Alert.alert('Delete this expense?', `${expense.description} · ${formatMoney(expense.amount, expense.currency)}`, [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                  text: 'Delete',
+                  style: 'destructive',
+                  onPress: () => {
+                    deleteExpense(store, me, id)
+                    toast('Expense deleted')
+                    router.back()
+                  },
+                },
+              ])
+            }
+          />
+        </View>
+      ) : null}
+      <View style={{ height: 1, backgroundColor: t.bg }} />
+    </Screen>
+  )
+}

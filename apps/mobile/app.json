@@ -1,0 +1,47 @@
+{
+  "expo": {
+    "name": "Splitter",
+    "slug": "splitter",
+    "scheme": "splitter",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "backgroundColor": "#0A0A0B",
+    "ios": {
+      "bundleIdentifier": "com.regalstreak.splitter",
+      "supportsTablet": false,
+      "infoPlist": {
+        "LSApplicationQueriesSchemes": ["upi", "gpay", "tez", "phonepe", "paytmmp", "bhim"],
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSFaceIDUsageDescription": "Unlock Splitter with Face ID"
+      }
+    },
+    "android": {
+      "package": "com.regalstreak.splitter",
+      "edgeToEdgeEnabled": true,
+      "predictiveBackGestureEnabled": false,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0A0A0B"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      ["expo-notifications", { "color": "#C8F560" }],
+      ["expo-build-properties", { "android": { "usesCleartextTraffic": true } }],
+      [
+        "expo-splash-screen",
+        { "image": "./assets/splash-icon.png", "imageWidth": 120, "resizeMode": "contain", "backgroundColor": "#0A0A0B" }
+      ],
+      "expo-sqlite",
+      "expo-secure-store",
+      "expo-web-browser",
+      "expo-font",
+      "expo-local-authentication"
+    ],
+    "experiments": { "typedRoutes": false },
+    "extra": { "eas": {} }
+  }
+}

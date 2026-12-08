@@ -1,0 +1,15 @@
+diff --git a/dist/make-sqlite-db.js b/dist/make-sqlite-db.js
+index 94c96e9d76e96c3822c1446c47b4859cc40b32d9..f33419c35e53b71bb2631cdc37f25ce61b1bcfb3 100644
+--- a/dist/make-sqlite-db.js
++++ b/dist/make-sqlite-db.js
+@@ -111,7 +111,9 @@ const makeSqliteDb_ = ({ db, metadata, }) => {
+                 // console.error('Error closing database', metadata.input, e, dbCount)
+             }
+         },
+-        import: (data) => {
++        import: (source) => {
++            // Patched (splitter): the leader imports an empty in-memory SqliteDb on first boot.
++            const data = source instanceof Uint8Array ? source : typeof source?.export === 'function' ? source.export() : undefined;
+             if (!(data instanceof Uint8Array)) {
+                 throw new TypeError('importing from an existing database is not yet supported in expo');
+             }

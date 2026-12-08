@@ -48,7 +48,7 @@ app.onError((err, c) => {
   return c.json({ error: err.message }, 500)
 })
 
-app.get('/', (c) => c.json({ ok: true, service: 'splitter', dev: isDev(c.env) }))
+app.get('/', (c) => c.json({ ok: true, service: 'splitter', dev: isDev(c.env), googleConfigured: googleConfigured(c.env) }))
 
 // ---- auth -----------------------------------------------------------------------------------
 

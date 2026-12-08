@@ -1,0 +1,157 @@
+import { formatMoney, parseAmount, upiPayUrl } from '@splitter/core'
+import * as Haptics from 'expo-haptics'
+import { router, useLocalSearchParams } from 'expo-router'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { ActivityIndicator, Alert, AppState, Linking, ScrollView, View } from 'react-native'
+import Animated, { FadeIn } from 'react-native-reanimated'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+
+import { recordSettlement } from '../../../../lib/actions.ts'
+import { useGroupSummary } from '../../../../lib/hub.tsx'
+import { useGroupStore } from '../../../../lib/stores.ts'
+import { radius, useTheme } from '../../../../theme/index.tsx'
+import { Keypad } from '../../../../ui/keypad.tsx'
+import { Header, toast } from '../../../../ui/layout.tsx'
+import { Avatar, Button, Empty, Tap, Text } from '../../../../ui/primitives.tsx'
+
+export default function SettleScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>()
+  return (
+    <View style={{ flex: 1 }}>
+      <Header modal title="Settle up" />
+      <Suspense fallback={<ActivityIndicator style={{ marginTop: 40 }} />}>
+        <Settle id={id!} />
+      </Suspense>
+    </View>
+  )
+}
+
+const Settle = ({ id }: { id: string }) => {
+  const t = useTheme()
+  const insets = useSafeAreaInsets()
+  const params = useLocalSearchParams<{ from?: string; to?: string; amount?: string }>()
+  const store = useGroupStore(id)
+  const summary = useGroupSummary(id)
+  const me = summary?.myMemberId ?? null
+  const currency = summary?.currency ?? 'INR'
+  const members = summary?.members ?? []
+
+  // debts involving me first
+  const options = useMemo(() => (summary?.debts ?? []).filter((d) => d.from === me || d.to === me), [summary, me])
+  const [pick, setPick] = useState(() => {
+    if (params.from && params.to) return { from: params.from, to: params.to }
+    const d = options[0]
+    return d ? { from: d.from, to: d.to } : null
+  })
+  const suggested = (summary?.debts ?? []).find((d) => d.from === pick?.from && d.to === pick?.to)?.amount
+  const [amount, setAmount] = useState(params.amount ? String(Number(params.amount) / 100) : suggested ? String(suggested / 100) : '')
+  const pendingUpi = useRef(false)
+
+  useEffect(() => {
+    if (!params.amount && suggested) setAmount(String(suggested / 100))
+  }, [pick?.from, pick?.to]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const nameOf = (mid: string) => (mid === me ? 'You' : (members.find((m) => m.id === mid)?.name ?? '?'))
+  const minor = parseAmount(amount, currency) ?? 0
+  const payee = members.find((m) => m.id === pick?.to)
+  const iPay = pick?.from === me
+
+  const record = (method: 'upi' | 'cash') => {
+    if (!pick || !me || minor <= 0) return
+    recordSettlement(store, me, { from: pick.from, to: pick.to, amount: minor, currency, method })
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+    toast(`Recorded ${formatMoney(minor, currency)} · ${nameOf(pick.from)} → ${nameOf(pick.to)}`)
+    router.back()
+  }
+
+  // After returning from the UPI app, confirm the payment went through.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s !== 'active' || !pendingUpi.current) return
+      pendingUpi.current = false
+      Alert.alert('Did the payment go through?', `${formatMoney(minor, currency)} to ${payee?.name}`, [
+        { text: 'No', style: 'cancel' },
+        { text: 'Yes, record it', onPress: () => record('upi') },
+      ])
+    })
+    return () => sub.remove()
+  })
+
+  const payViaUpi = async () => {
+    if (!payee?.upiVpa) return
+    const url = upiPayUrl({ vpa: payee.upiVpa, name: payee.name, amount: minor, note: `Splitter · ${summary?.name ?? ''}`.trim(), currency })
+    const can = await Linking.canOpenURL(url).catch(() => false)
+    if (!can) return toast('No UPI app found on this device', 'alert-circle')
+    pendingUpi.current = true
+    await Linking.openURL(url)
+  }
+
+  if (!summary || !me) return null
+  if (!pick)
+    return <Empty emoji="🎉" title="Nothing to settle" body="You don't owe anyone in this group, and nobody owes you." action={<Button title="Done" size="md" onPress={() => router.back()} />} />
+
+  return (
+    <View style={{ flex: 1 }}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, gap: 18 }}>
+        {options.length > 1 ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+            {options.map((d) => {
+              const active = d.from === pick.from && d.to === pick.to
+              const other = d.from === me ? d.to : d.from
+              return (
+                <Tap
+                  key={`${d.from}-${d.to}`}
+                  onPress={() => setPick({ from: d.from, to: d.to })}
+                  haptic="select"
+                  accessibilityLabel={nameOf(other)}
+                  style={{ padding: 12, borderRadius: radius.md, backgroundColor: active ? t.surface3 : t.surface, borderWidth: 1, borderColor: active ? t.borderStrong : t.border, alignItems: 'center', gap: 6, width: 104 }}
+                >
+                  <Avatar name={nameOf(other)} size={36} />
+                  <Text variant="caption" numberOfLines={1}>
+                    {nameOf(other)}
+                  </Text>
+                  <Text variant="caption" tone={d.from === me ? 'negative' : 'positive'}>
+                    {formatMoney(d.amount, currency)}
+                  </Text>
+                </Tap>
+              )
+            })}
+          </ScrollView>
+        ) : null}
+
+        <Animated.View key={`${pick.from}-${pick.to}`} entering={FadeIn} style={{ alignItems: 'center', gap: 14, paddingVertical: 10 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>
+            <View style={{ alignItems: 'center', gap: 6 }}>
+              <Avatar name={nameOf(pick.from)} size={56} />
+              <Text variant="label">{nameOf(pick.from)}</Text>
+            </View>
+            <Text style={{ fontSize: 24, color: t.textTertiary }}>→</Text>
+            <View style={{ alignItems: 'center', gap: 6 }}>
+              <Avatar name={nameOf(pick.to)} size={56} />
+              <Text variant="label">{nameOf(pick.to)}</Text>
+            </View>
+          </View>
+          <Text style={{ fontSize: 52, fontWeight: '800', letterSpacing: -1.5, color: t.text, fontVariant: ['tabular-nums'] }}>
+            {formatMoney(minor, currency)}
+          </Text>
+        </Animated.View>
+        <Keypad value={amount} onChange={setAmount} />
+      </ScrollView>
+      <View style={{ paddingHorizontal: 20, paddingBottom: Math.max(insets.bottom, 16), paddingTop: 10, gap: 10 }}>
+        {iPay && payee?.upiVpa && currency === 'INR' ? (
+          <>
+            <Button testID="pay-upi" title={`Pay ${payee.name} via UPI`} icon="flash" onPress={payViaUpi} disabled={minor <= 0} />
+            <Button title="I paid another way" variant="secondary" onPress={() => record('cash')} disabled={minor <= 0} />
+          </>
+        ) : (
+          <Button testID="record-payment" title={iPay ? 'Record payment' : `Record ${formatMoney(minor, currency)} received`} icon="checkmark" onPress={() => record('cash')} disabled={minor <= 0} />
+        )}
+        {iPay && !payee?.upiVpa ? (
+          <Text variant="caption" tone="tertiary" style={{ textAlign: 'center' }}>
+            Add {payee?.name}'s UPI ID in group settings to pay in one tap.
+          </Text>
+        ) : null}
+      </View>
+    </View>
+  )
+}

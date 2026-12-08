@@ -1,0 +1,142 @@
+import { formatMoney } from '@splitter/core'
+import Constants from 'expo-constants'
+import * as Device from 'expo-device'
+import * as Notifications from 'expo-notifications'
+import { router } from 'expo-router'
+import { useEffect, useRef } from 'react'
+import { AppState, Platform } from 'react-native'
+
+import { toast } from '../ui/layout.tsx'
+import { importTxn, pullInbox, setTxnStatus, splitTxnEqually } from './actions.ts'
+import { api, type InboxTxn } from './api.ts'
+import { usePrefs } from './prefs.ts'
+import { getUserStore } from './stores.ts'
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
+})
+
+export const ACTION = { splitSuggested: 'split_suggested', splitCustom: 'split_custom', personal: 'personal', settle: 'settle' } as const
+
+/**
+ * iOS/Android action buttons are fixed per category, so every group gets its own category
+ * ("txn_<groupId>") whose first button reads "Split with <group>". The server picks the
+ * category based on learned merchant → group hints.
+ */
+export const registerCategories = async (groups: { id: string; name: string }[]) => {
+  const personal = { identifier: ACTION.personal, buttonTitle: 'Personal', options: { opensAppToForeground: false } }
+  const custom = { identifier: ACTION.splitCustom, buttonTitle: 'Split…', options: { opensAppToForeground: true } }
+  await Notifications.setNotificationCategoryAsync('txn', [custom, personal])
+  await Notifications.setNotificationCategoryAsync('txn_credit', [
+    { identifier: ACTION.settle, buttonTitle: 'Mark as settle-up', options: { opensAppToForeground: true } },
+    { identifier: ACTION.personal, buttonTitle: 'Not a settle-up', options: { opensAppToForeground: false } },
+  ])
+  for (const g of groups) {
+    await Notifications.setNotificationCategoryAsync(`txn_${g.id}`, [
+      { identifier: ACTION.splitSuggested, buttonTitle: `Split with ${g.name}`.slice(0, 40), options: { opensAppToForeground: true } },
+      custom,
+      personal,
+    ])
+  }
+}
+
+export const ensureAndroidChannel = () =>
+  Platform.OS === 'android'
+    ? Notifications.setNotificationChannelAsync('transactions', {
+        name: 'Transactions',
+        importance: Notifications.AndroidImportance.HIGH,
+        vibrationPattern: [0, 120, 80, 120],
+        lightColor: '#C8F560',
+      })
+    : Promise.resolve(null)
+
+export type PushRegistration = { status: 'granted' | 'denied' | 'undetermined'; token?: string; reason?: string }
+
+export const registerForPush = async (ask: boolean): Promise<PushRegistration> => {
+  await ensureAndroidChannel()
+  let { status } = await Notifications.getPermissionsAsync()
+  if (status !== 'granted' && ask) status = (await Notifications.requestPermissionsAsync()).status
+  usePrefs.getState().set({ notificationsAsked: true })
+  if (status !== 'granted') return { status }
+  const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId
+  if (!projectId) return { status, reason: 'No Expo projectId — run `eas init` to enable remote push.' }
+  if (!Device.isDevice && Platform.OS === 'android') return { status, reason: 'Remote push needs a real device or a Google Play emulator image.' }
+  try {
+    const token = (await Notifications.getExpoPushTokenAsync({ projectId })).data
+    await api.pushToken(token, Platform.OS)
+    return { status, token }
+  } catch (e) {
+    return { status, reason: String(e) }
+  }
+}
+
+type TxnPayload = { type: 'txn'; txn: InboxTxn; suggestion?: { groupId: string; groupName: string } | null }
+
+const handleResponse = async (response: Notifications.NotificationResponse) => {
+  const data = response.notification.request.content.data as unknown as TxnPayload | undefined
+  if (data?.type !== 'txn' || !data.txn) return
+  const { txn } = data
+  // Works offline: the full transaction travels inside the notification payload.
+  const userStore = await getUserStore()
+  importTxn(userStore, txn)
+  pullInbox().catch(() => {})
+  switch (response.actionIdentifier) {
+    case ACTION.splitSuggested: {
+      if (!data.suggestion) break
+      try {
+        const r = await splitTxnEqually({ ...txn, category: txn.category }, data.suggestion.groupId)
+        toast(`Split with ${r.groupName} · your share ${formatMoney(r.myShare, txn.currency)}`)
+        router.push(`/group/${data.suggestion.groupId}`)
+      } catch (e) {
+        toast((e as Error).message, 'alert-circle')
+        router.push(`/expense/new?txnId=${txn.id}`)
+      }
+      return
+    }
+    case ACTION.personal:
+      setTxnStatus(userStore, txn.id, 'personal')
+      return
+    case ACTION.settle:
+      router.push(`/txn/${txn.id}`)
+      return
+    case ACTION.splitCustom:
+      router.push(`/expense/new?txnId=${txn.id}`)
+      return
+    default:
+      router.push(txn.direction === 'credit' ? `/txn/${txn.id}` : '/review')
+  }
+}
+
+/** Mount once when signed in: handles taps / action buttons (incl. cold start) and refreshes the inbox. */
+export const useNotificationRouting = () => {
+  const handled = useRef(new Set<string>())
+  const last = Notifications.useLastNotificationResponse()
+
+  useEffect(() => {
+    if (!last) return
+    const key = `${last.notification.request.identifier}:${last.actionIdentifier}`
+    if (handled.current.has(key)) return
+    handled.current.add(key)
+    handleResponse(last)
+      .catch((e) => console.warn('notification action failed', e))
+      .finally(() => Notifications.clearLastNotificationResponse())
+  }, [last])
+
+  useEffect(() => {
+    const received = Notifications.addNotificationReceivedListener(() => {
+      pullInbox().catch(() => {})
+    })
+    const appState = AppState.addEventListener('change', (s) => {
+      if (s === 'active') pullInbox().catch(() => {})
+    })
+    pullInbox().catch(() => {})
+    const interval = setInterval(() => {
+      if (AppState.currentState === 'active') pullInbox().catch(() => {})
+    }, 45_000)
+    return () => {
+      received.remove()
+      appState.remove()
+      clearInterval(interval)
+    }
+  }, [])
+}

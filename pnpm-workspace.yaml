@@ -1,9 +1,13 @@
 packages:
   - apps/*
   - packages/*
+
 onlyBuiltDependencies:
   - esbuild
   - workerd
   - sharp
   - msgpackr-extract
   - cbor-extract
+
+patchedDependencies:
+  '@livestore/adapter-expo@0.5.1': patches/@livestore__adapter-expo@0.5.1.patch
