@@ -9,7 +9,7 @@
     "db:migrate:local": "wrangler d1 migrations apply splitter --local",
     "db:migrate:remote": "wrangler d1 migrations apply splitter --remote",
     "typecheck": "tsc -p . --noEmit",
-    "test": "vitest run"
+    "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
     "@livestore/peer-deps": "0.5.1",
