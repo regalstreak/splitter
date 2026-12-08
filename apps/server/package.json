@@ -1,0 +1,32 @@
+{
+  "name": "@splitter/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --port 8791 --ip 0.0.0.0",
+    "deploy": "wrangler deploy",
+    "db:migrate:local": "wrangler d1 migrations apply splitter --local",
+    "db:migrate:remote": "wrangler d1 migrations apply splitter --remote",
+    "typecheck": "tsc -p . --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@livestore/peer-deps": "0.5.1",
+    "@livestore/sync-cf": "0.5.1",
+    "@splitter/core": "workspace:*",
+    "@splitter/schema": "workspace:*",
+    "effect": "4.1.4",
+    "hono": "^4.10.0",
+    "jose": "^6.1.0",
+    "postal-mime": "^2.6.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20251201.0",
+    "@livestore/adapter-node": "0.5.1",
+    "@livestore/livestore": "0.5.1",
+    "typescript": "~5.9.2",
+    "vitest": "^4.0.0",
+    "wrangler": "^4.50.0"
+  }
+}

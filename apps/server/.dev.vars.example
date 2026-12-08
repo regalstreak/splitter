@@ -1,0 +1,6 @@
+# copy to .dev.vars for local dev; use `wrangler secret put NAME` in production
+JWT_SECRET=change-me-64-hex-chars
+TOKEN_ENC_KEY=base64-32-bytes   # openssl rand -base64 32
+PUBSUB_VERIFY_TOKEN=random      # appended as ?token= to the Pub/Sub push endpoint
+GOOGLE_CLIENT_SECRET=           # Google OAuth web client secret (GOOGLE_CLIENT_ID goes in wrangler vars)
+EXPO_ACCESS_TOKEN=              # optional, if push security is enabled on your Expo account

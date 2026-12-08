@@ -1,0 +1,34 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "splitter-server",
+  "main": "src/index.ts",
+  // Keep below 2026-10-01: newer dates change Durable Object eviction (pending I/O keeps DOs awake).
+  "compatibility_date": "2026-09-15",
+  "compatibility_flags": ["nodejs_compat", "enable_request_signal"],
+  "durable_objects": {
+    "bindings": [{ "name": "SYNC_BACKEND_DO", "class_name": "SyncBackendDO" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SyncBackendDO"] }],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "splitter",
+      // replace with the id from `wrangler d1 create splitter` before deploying
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Gmail polling fallback + Gmail watch renewal
+  "triggers": { "crons": ["*/10 * * * *"] },
+  "vars": {
+    "APP_SCHEME": "splitter",
+    "PUBLIC_URL": "http://localhost:8791",
+    "DEV_MODE": "true",
+    "INBOUND_EMAIL_DOMAIN": "in.splitter.example",
+    "GOOGLE_CLIENT_ID": "",
+    "GMAIL_PUBSUB_TOPIC": ""
+  },
+  // Optional: Workers AI for parsing unknown bank email formats. Uncomment after `wrangler login`.
+  // "ai": { "binding": "AI" },
+  "observability": { "enabled": true }
+}

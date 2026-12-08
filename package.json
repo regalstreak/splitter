@@ -1,0 +1,15 @@
+{
+  "name": "splitter",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.18.2",
+  "scripts": {
+    "dev:server": "pnpm --filter @splitter/server dev",
+    "dev:app": "pnpm --filter @splitter/mobile start",
+    "test": "pnpm -r --if-present test",
+    "typecheck": "pnpm -r --if-present typecheck"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
