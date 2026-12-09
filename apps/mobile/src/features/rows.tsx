@@ -4,7 +4,7 @@ import type { GroupActivity, GroupMember } from '@splitter/schema'
 import { router } from 'expo-router'
 import { View } from 'react-native'
 import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable'
-import { useRef } from 'react'
+import { memo, useRef } from 'react'
 import * as Haptics from 'expo-haptics'
 
 import { dayLabel, relative, time } from '../lib/dates.ts'
@@ -25,7 +25,7 @@ export const openFeedItem = (item: FeedItem) => {
  * One line of money: what, where from, how much. Group bills show your share with the group and
  * who paid underneath. Unsplit card / UPI spends can be swiped right to split.
  */
-export const FeedRow = ({ item }: { item: FeedItem }) => {
+export const FeedRow = memo(function FeedRow({ item }: { item: FeedItem }) {
   const t = useTheme()
   const hidden = usePrefs((s) => s.hideAmounts)
   const swipe = useRef<SwipeableMethods>(null)
@@ -90,7 +90,7 @@ export const FeedRow = ({ item }: { item: FeedItem }) => {
       {row}
     </ReanimatedSwipeable>
   )
-}
+})
 
 export const DayHeader = ({ at }: { at: number }) => (
   <Text variant="eyebrow" tone="secondary" style={{ marginTop: 24, marginBottom: 2 }}>

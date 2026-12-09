@@ -27,14 +27,31 @@ then moved away from its look:
 - **One colour for the whole app: blue.** Meaning comes from the words ("to get back", "you owe"),
   not from a red/green pair. Themes: black (default), dark and light.
 - **Ink belongs to the frame** (white on dark, near-black on light): tab bar, add button, toasts.
-- **Colour lives in the art, at the edges**: "flow", a domain-warped noise shader in four blues with grain,
-  drifting slowly on the GPU via Skia (`ui/art.tsx`). Group covers are still frames of it, picked by group id.
+- **Colour lives in the art, at the edges**: "flow", a domain-warped noise field in four blues, pre-rendered
+  into seamless 20 s video loops (`scripts/render-flow.py` → `assets/flow/`) and played muted with hardware
+  decode, only while the screen is focused. Group covers are stills from the same field.
 - **Mark**: a pie with one share pulled out (`assets/brand/*.svg`; icons are rendered from these).
 - **Type**: Archivo Expanded Black for headlines and numbers, Archivo Expanded Light for section
   labels, Figtree for body text. These are static instances generated from the variable fonts and live in `assets/fonts/`.
 - **Motion**: fade and rise once, 650 ms on `cubic-bezier(.3,.95,.85,1)`, 100 ms stagger. Hero numbers count up.
   No springs, no bounce (`ui/motion.ts`).
 - No emoji in the UI. Sentence case. Short, second-person copy.
+
+## Performance
+
+Long lists are virtualised (FlashList), with no paging buttons: Home, the group page and search recycle rows, so
+memory stays flat at any length. The art is a video, so an idle screen draws 0 frames. In development,
+You → Developer can flood a test account (5,000 transactions, a group with 1,500 expenses) and `[perf]` logs
+in Metro flag any derivation slower than 8 ms.
+
+Release build on an Android emulator (Pixel profile) with that data loaded, measured with `dumpsys gfxinfo`:
+
+| Screen | Median frame | 99th pct | Janky frames | Slow UI-thread frames |
+| --- | --- | --- | --- | --- |
+| Home, idle | 0 frames drawn | | | |
+| Home, 20 flings through months of history | 17 ms | 21 ms | 2.7% | 0 |
+| Search list (5,000 rows), 20 flings | 17 ms | 18 ms | 2.7% | 0 |
+| Group with 1,500 expenses, 25 flings | 21 ms | 26 ms | 0.24% | 0 |
 
 ## Architecture
 

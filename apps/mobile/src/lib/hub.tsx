@@ -4,6 +4,7 @@ import { groupTables, summarizeGroup, userEvents, userTables, type GroupActivity
 import { Component, Suspense, useEffect, useMemo, type ReactNode } from 'react'
 import { create } from 'zustand'
 
+import { timed } from './perf.ts'
 import { useMe } from './session.ts'
 import { useGroupStore, useUserStore } from './stores.ts'
 
@@ -75,7 +76,7 @@ const GroupWatcher = ({ groupId, cachedName, cachedEmoji, myMemberIdHint }: { gr
 
   const myMemberId = members.find((m) => m.userId === me.userId)?.id ?? myMemberIdHint
 
-  const summary = useMemo<GroupSummary>(() => {
+  const summary = useMemo<GroupSummary>(() => timed(`groupSummary ${expenses.length}e`, () => {
     const s = summarizeGroup(expenses, splits, settlements, info?.simplifyDebts ?? true, myMemberId)
     const live = new Map(expenses.filter((e) => e.deletedAt === null).map((e) => [e.id, e]))
     const myShares: MyShare[] = []
@@ -125,7 +126,7 @@ const GroupWatcher = ({ groupId, cachedName, cachedEmoji, myMemberIdHint }: { gr
       lastActivityAt: activity[0]?.at ?? 0,
       loaded: Boolean(info),
     }
-  }, [groupId, info, members, expenses, splits, settlements, activity, myMemberId, cachedName, cachedEmoji])
+  }), [groupId, info, members, expenses, splits, settlements, activity, myMemberId, cachedName, cachedEmoji])
 
   useEffect(() => {
     useHub.setState((s) => ({ groups: { ...s.groups, [groupId]: summary } }))

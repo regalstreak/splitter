@@ -4,6 +4,7 @@ import { userTables, type Txn } from '@splitter/schema'
 import { useMemo } from 'react'
 
 import { monthRange } from './dates.ts'
+import { timed } from './perf.ts'
 import { useHub, type GroupSummary, type MyShare } from './hub.tsx'
 import { useUserStore } from './stores.ts'
 
@@ -82,7 +83,7 @@ export const useFeed = () => {
   const userStore = useUserStore()
   const txns = userStore.useQuery(allTxns$)
   const groups = useHub((s) => s.groups)
-  return useMemo(() => buildFeed(txns, groups), [txns, groups])
+  return useMemo(() => timed('buildFeed', () => buildFeed(txns, groups)), [txns, groups])
 }
 
 /**
@@ -92,7 +93,7 @@ export const useFeed = () => {
  */
 export const useMonthSpend = (month: string, currency = 'INR') => {
   const feed = useFeed()
-  return useMemo(() => {
+  return useMemo(() => timed('monthSpend', () => {
     const { start, end, days } = monthRange(month)
     const items = feed.filter((i) => i.counts && i.currency === currency && i.at >= start && i.at < end)
     const byCategory = new Map<string, number>()
@@ -111,7 +112,7 @@ export const useMonthSpend = (month: string, currency = 'INR') => {
       .sort((a, b) => b.amount - a.amount)
     const merchants = [...byMerchant.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5)
     return { total, items, categories, byDay, merchants }
-  }, [feed, month, currency])
+  }), [feed, month, currency])
 }
 
 /** Totals across all groups from my point of view. */

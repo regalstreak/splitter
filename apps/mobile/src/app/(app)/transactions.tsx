@@ -1,7 +1,8 @@
 import { categoryOf } from '@splitter/core'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useMemo, useState } from 'react'
-import { FlatList, ScrollView, View } from 'react-native'
+import { FlashList } from '@shopify/flash-list'
+import { ScrollView, View } from 'react-native'
 
 import { DayHeader, FeedRow } from '../../features/rows.tsx'
 import { monthKey, monthLabel, monthRange, shiftMonth, startOfDay } from '../../lib/dates.ts'
@@ -107,10 +108,10 @@ export default function Transactions() {
           </ScrollView>
         )}
       </View>
-      <FlatList
+      <FlashList
         data={rows}
         keyExtractor={(i) => i.key}
-        initialNumToRender={20}
+        getItemType={(i) => i.kind}
         contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 60 }}
         ListEmptyComponent={<Empty title="Nothing here" body={q ? 'Try a different search.' : 'Connect your mail or add a spend by hand.'} />}
         renderItem={({ item }) => (item.kind === 'day' ? <DayHeader at={item.at} /> : <FeedRow item={item.item} />)}

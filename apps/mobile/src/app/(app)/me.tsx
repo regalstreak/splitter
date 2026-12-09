@@ -19,6 +19,7 @@ import { profile$ } from '../../lib/spend.ts'
 import { useUserStore } from '../../lib/stores.ts'
 import { useTheme } from '../../theme/index.tsx'
 import { Header, Screen, toast } from '../../ui/layout.tsx'
+import { seedBusyGroup, seedTransactions } from '../../lib/stress.ts'
 import { rise } from '../../ui/motion.ts'
 import { Avatar, Button, Divider, Input, Row, SectionHeader, Segmented, Text, Tile, Toggle } from '../../ui/primitives.tsx'
 
@@ -190,6 +191,31 @@ export default function Me() {
             {SAMPLES.map((s) => (
               <Button key={s.label} testID={`simulate-${s.label}`} title={s.label} size="md" variant="secondary" onPress={() => simulate(s)} />
             ))}
+            <Text variant="caption" tone="secondary" style={{ marginTop: 10 }}>
+              Load test: floods this account with data to check the app stays smooth. Use a test account.
+            </Text>
+            <Button
+              testID="stress-txns"
+              title="Add 5,000 transactions"
+              size="md"
+              variant="secondary"
+              onPress={async () => {
+                toast('Adding 5,000 transactions…', 'information-circle')
+                const r = await seedTransactions()
+                toast(`Added ${r.events.toLocaleString('en-IN')} in ${(r.ms / 1000).toFixed(1)}s`)
+              }}
+            />
+            <Button
+              testID="stress-group"
+              title="Add a group with 1,500 expenses"
+              size="md"
+              variant="secondary"
+              onPress={async () => {
+                toast('Creating a busy group…', 'information-circle')
+                const r = await seedBusyGroup()
+                toast(`Added ${r.events.toLocaleString('en-IN')} group events in ${(r.ms / 1000).toFixed(1)}s`)
+              }}
+            />
             <Text variant="caption" tone="tertiary" style={{ marginTop: 6 }}>
               Server: {API_URL}
             </Text>

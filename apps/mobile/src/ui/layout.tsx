@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons'
 import { formatMoney, type FormatOptions } from '@splitter/core'
 import { router } from 'expo-router'
-import { isValidElement, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Platform, View, type ScrollViewProps, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
+import { FlashList } from '@shopify/flash-list'
+import { isValidElement, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { Platform, View, type RefreshControlProps, type ScrollViewProps, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import Animated, { FadeOut, interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { create } from 'zustand'
@@ -78,6 +79,70 @@ const ScreenInner = ({ children, scroll = true, tabBar = false, padded = true, h
         {children}
       </Animated.ScrollView>
       {/* status bar / header ground, fades in under scrolled content */}
+      <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, height: headerH, backgroundColor: t.bg }, barStyle]} />
+      {header ? (
+        <View style={{ position: 'absolute', top: 0, left: 0, right: 0 }} onLayout={(e) => setHeaderH(Math.round(e.nativeEvent.layout.height))}>
+          {header}
+        </View>
+      ) : null}
+    </View>
+  )
+}
+
+type ListScreenProps<T> = {
+  data: readonly T[]
+  renderItem: (info: { item: T; index: number }) => ReactElement | null
+  keyExtractor: (item: T, index: number) => string
+  getItemType?: (item: T) => string
+  /** everything above the list: hero, summaries, tabs */
+  top?: ReactElement
+  empty?: ReactElement
+  tabBar?: boolean
+  header?: ReactNode
+  art?: FieldKind
+  artHeight?: number
+  refreshControl?: ReactElement<RefreshControlProps>
+  onEndReached?: () => void
+}
+
+/**
+ * Like Screen, but the body is a virtualised list (FlashList): rows are recycled as you scroll, so
+ * a list of any length stays smooth and memory stays flat. `top` scrolls with the list.
+ */
+export const ListScreen = <T,>({ data, renderItem, keyExtractor, getItemType, top, empty, tabBar = false, header, art, artHeight = 340, refreshControl, onEndReached }: ListScreenProps<T>) => {
+  const t = useTheme()
+  const insets = useSafeAreaInsets()
+  const [headerH, setHeaderH] = useState(() => (header ? headerHeightGuess(header, insets.top) : insets.top))
+  const y = useSharedValue(0)
+  const barStyle = useAnimatedStyle(() => ({ opacity: interpolate(y.value, [0, 48], [0, 1], 'clamp') }))
+  const bottom = (tabBar ? 120 : 36) + insets.bottom
+  const topPad = headerH + 8
+  return (
+    <View style={{ flex: 1, backgroundColor: t.bg }}>
+      <FlashList
+        data={data}
+        renderItem={renderItem}
+        keyExtractor={keyExtractor}
+        getItemType={getItemType}
+        onScroll={(e) => {
+          y.value = e.nativeEvent.contentOffset.y
+        }}
+        scrollEventThrottle={16}
+        onEndReached={onEndReached}
+        onEndReachedThreshold={0.6}
+        refreshControl={refreshControl}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        contentInsetAdjustmentBehavior="never"
+        contentContainerStyle={{ paddingTop: topPad, paddingBottom: bottom, paddingHorizontal: 20 }}
+        ListHeaderComponent={
+          <View>
+            {art ? <Field kind={art} height={artHeight} style={{ top: -topPad, left: -20, right: -20 }} /> : null}
+            {top}
+          </View>
+        }
+        ListEmptyComponent={empty}
+      />
       <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, height: headerH, backgroundColor: t.bg }, barStyle]} />
       {header ? (
         <View style={{ position: 'absolute', top: 0, left: 0, right: 0 }} onLayout={(e) => setHeaderH(Math.round(e.nativeEvent.layout.height))}>
