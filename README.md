@@ -25,7 +25,7 @@ Started from a study of Spotify Wrapped's structure (one key colour, art at the 
 then moved away from its look:
 
 - **One dark ground** (`#1C1C1C`, or black). Dark-only by design.
-- **One accent colour per screen**: violet (Spend, adding), sky (Groups, You), peach (Insights). A group
+- **One accent colour per screen**: violet (Home, adding), sky (Groups, You), peach (Insights). A group
   page takes violet when you're owed, peach when you owe, sky when settled. Meaning comes from the
   words ("you owe", "owes you"), not from a red/green pair.
 - **White belongs to the frame**: tab bar, add button, toasts and list rows.

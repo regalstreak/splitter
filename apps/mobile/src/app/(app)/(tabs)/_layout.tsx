@@ -10,10 +10,8 @@ import { fonts, useTheme } from '../../../theme/index.tsx'
 import { Tap } from '../../../ui/primitives.tsx'
 
 const ICONS: Record<string, [keyof typeof Ionicons.glyphMap, keyof typeof Ionicons.glyphMap]> = {
-  index: ['wallet', 'wallet-outline'],
+  index: ['home', 'home-outline'],
   groups: ['people', 'people-outline'],
-  insights: ['pie-chart', 'pie-chart-outline'],
-  me: ['person-circle', 'person-circle-outline'],
 }
 
 /** Chrome is white: active white, inactive white at 45%. */
@@ -58,7 +56,7 @@ const TabBar = ({ state, descriptors, navigation }: BottomTabBarProps) => {
       {/* content fades into the ground behind the bar */}
       <LinearGradient pointerEvents="none" colors={[`${t.bg}00`, `${t.bg}E6`, t.bg]} locations={[0, 0.45, 1]} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 120 + insets.bottom }} />
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingBottom: Math.max(insets.bottom - 6, 8) }}>
-        {items.slice(0, 2)}
+        {items.slice(0, 1)}
         <View style={{ width: 76, alignItems: 'center' }}>
           <Tap
             testID="add-expense-fab"
@@ -72,7 +70,7 @@ const TabBar = ({ state, descriptors, navigation }: BottomTabBarProps) => {
             <Ionicons name="add" size={28} color="#1C1C1C" />
           </Tap>
         </View>
-        {items.slice(2)}
+        {items.slice(1)}
       </View>
     </View>
   )
@@ -82,10 +80,8 @@ export default function TabsLayout() {
   const t = useTheme()
   return (
     <Tabs tabBar={(props) => <TabBar {...props} />} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: t.bg }, animation: 'fade' }}>
-      <Tabs.Screen name="index" options={{ title: 'Spend' }} />
+      <Tabs.Screen name="index" options={{ title: 'Home' }} />
       <Tabs.Screen name="groups" options={{ title: 'Groups' }} />
-      <Tabs.Screen name="insights" options={{ title: 'Insights' }} />
-      <Tabs.Screen name="me" options={{ title: 'You' }} />
     </Tabs>
   )
 }

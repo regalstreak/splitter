@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons'
 import { router } from 'expo-router'
 import { useMemo, useState } from 'react'
-import { RefreshControl, View } from 'react-native'
+import { RefreshControl, ScrollView, View } from 'react-native'
 import Animated from 'react-native-reanimated'
 
 import { DayHeader, FeedRow } from '../../../features/rows.tsx'
@@ -16,7 +16,8 @@ import { fonts, radius, useTheme } from '../../../theme/index.tsx'
 import { Mark } from '../../../ui/art.tsx'
 import { Money, Screen, toast } from '../../../ui/layout.tsx'
 import { fadeBody, rise } from '../../../ui/motion.ts'
-import { Avatar, Button, Empty, Tap, Text } from '../../../ui/primitives.tsx'
+import { Avatar, Button, Empty, SectionHeader, Tap, Text } from '../../../ui/primitives.tsx'
+import { Bars } from '../../../ui/charts.tsx'
 
 const PAGE = 40
 
@@ -65,7 +66,7 @@ export default function Home() {
   const body = useMemo(() => {
     const day = new Date().getDate()
     const prevSoFar = prev.byDay.slice(0, day).reduce((s, v) => s + v, 0)
-    if (!prevSoFar || !spend.total) return 'Only your share of group bills counts.'
+    if (!prevSoFar || !spend.total) return null
     const pct = Math.round(((spend.total - prevSoFar) / prevSoFar) * 100)
     const prevName = monthLabel(shiftMonth(month, -1)).split(' ')[0]
     return pct === 0 ? `Same as this point in ${prevName}` : `${Math.abs(pct)}% ${pct > 0 ? 'more' : 'less'} than this point in ${prevName}`
@@ -132,11 +133,13 @@ export default function Home() {
         <Animated.View entering={rise(1, 48)}>
           <Money amount={spend.total} variant="hero" tone="accent" count style={{ textAlign: 'center', marginTop: 4 }} />
         </Animated.View>
-        <Animated.View entering={fadeBody(800)}>
-          <Text variant="body" tone="secondary" style={{ textAlign: 'center', marginTop: 6 }}>
-            {body}
-          </Text>
-        </Animated.View>
+        {body ? (
+          <Animated.View entering={fadeBody(800)}>
+            <Text variant="body" tone="secondary" style={{ textAlign: 'center', marginTop: 6 }}>
+              {body}
+            </Text>
+          </Animated.View>
+        ) : null}
       </Tap>
 
       {/* balances */}
@@ -153,6 +156,33 @@ export default function Home() {
         </Animated.View>
       ) : null}
 
+      {/* this month at a glance; the full breakdown lives in Insights */}
+      {spend.total > 0 ? (
+        <>
+          <SectionHeader title={monthName ?? 'This month'} action="Insights" onAction={() => router.push('/insights')} />
+          <Tap onPress={() => router.push('/insights')} haptic="none" scaleTo={0.99} accessibilityLabel="Daily spend">
+            <Bars values={spend.byDay} height={56} highlight={new Date().getDate() - 1} />
+          </Tap>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20, marginTop: 16 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}>
+            {spend.categories.slice(0, 5).map((c) => (
+              <Tap
+                key={c.id}
+                onPress={() => router.push(`/transactions?category=${c.id}&month=${month}`)}
+                haptic="none"
+                scaleTo={0.96}
+                accessibilityLabel={c.label}
+                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.lg, backgroundColor: t.surface, gap: 2 }}
+              >
+                <Text variant="caption" tone="secondary">
+                  {c.label} · {Math.round((c.amount / spend.total) * 100)}%
+                </Text>
+                <Money amount={c.amount} variant="bodyStrong" />
+              </Tap>
+            ))}
+          </ScrollView>
+        </>
+      ) : null}
+
       {/* every transaction, newest first */}
       {feed.length === 0 ? (
         <Empty
@@ -166,7 +196,7 @@ export default function Home() {
           }
         />
       ) : (
-        <View style={{ marginTop: 8 }}>
+        <View style={{ marginTop: 12 }}>
           {rows.map((r) => (r.kind === 'day' ? <DayHeader key={r.key} at={r.at} /> : <FeedRow key={r.key} item={r.item} />))}
           {feed.length > limit ? <Button title="Show older" variant="secondary" size="md" style={{ marginTop: 16 }} onPress={() => setLimit((l) => l + PAGE)} /> : null}
         </View>

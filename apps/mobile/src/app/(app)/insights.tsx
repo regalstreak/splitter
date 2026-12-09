@@ -3,15 +3,15 @@ import { useMemo, useState } from 'react'
 import { View } from 'react-native'
 import Animated from 'react-native-reanimated'
 
-import { monthKey, monthLabel, monthRange, shiftMonth } from '../../../lib/dates.ts'
-import { budgets$, useMonthSpend } from '../../../lib/spend.ts'
-import { useUserStore } from '../../../lib/stores.ts'
+import { monthKey, monthLabel, monthRange, shiftMonth } from '../../lib/dates.ts'
+import { budgets$, useMonthSpend } from '../../lib/spend.ts'
+import { useUserStore } from '../../lib/stores.ts'
 import { categoryOf } from '@splitter/core'
-import { fonts } from '../../../theme/index.tsx'
-import { Bars } from '../../../ui/charts.tsx'
-import { Money, PageTitle, Screen } from '../../../ui/layout.tsx'
-import { fadeBody, rise } from '../../../ui/motion.ts'
-import { Button, Divider, Empty, IconButton, Progress, SectionHeader, Tap, Text } from '../../../ui/primitives.tsx'
+import { fonts } from '../../theme/index.tsx'
+import { Bars } from '../../ui/charts.tsx'
+import { Header, Money, PageTitle, Screen } from '../../ui/layout.tsx'
+import { fadeBody, rise } from '../../ui/motion.ts'
+import { Button, Divider, Empty, IconButton, Progress, SectionHeader, Tap, Text } from '../../ui/primitives.tsx'
 
 /** Ranked row: light numeral, name, amount, and a thin line showing its share. */
 const RankRow = ({ rank, title, amount, ratio, note, onPress }: { rank: number; title: string; amount: number; ratio: number; note?: string; onPress?: () => void }) => (
@@ -59,14 +59,14 @@ export default function Insights() {
   const prevName = monthLabel(shiftMonth(month, -1)).split(' ')[0]
   const body =
     comparison === null
-      ? 'Only your share of group bills counts.'
+      ? null
       : `${Math.abs(Math.round(comparison * 100))}% ${comparison > 0 ? 'more' : 'less'} than ${isCurrent ? 'this point in ' : ''}${prevName}`
   const maxCat = Math.max(1, ...spend.categories.map((c) => c.amount))
   const maxPlace = Math.max(1, ...spend.merchants.map(([, a]) => a))
 
   return (
-    <Screen tabBar tone="peach" art="corner" artHeight={280}>
-      <PageTitle right={<IconButton icon="search" label="All transactions" tone="solid" onPress={() => router.push('/transactions')} />}>Insights</PageTitle>
+    <Screen tone="peach" art="corner" artHeight={280} header={<Header title="" right={<IconButton icon="search" label="All transactions" tone="solid" onPress={() => router.push('/transactions')} />} />}>
+      <PageTitle>Insights</PageTitle>
 
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 4 }}>
         <IconButton icon="chevron-back" label="Previous month" onPress={() => setMonth(shiftMonth(month, -1))} size={36} tone="clear" />

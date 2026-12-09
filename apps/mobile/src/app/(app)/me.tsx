@@ -8,19 +8,19 @@ import { useEffect, useState } from 'react'
 import { Alert, View } from 'react-native'
 import Animated from 'react-native-reanimated'
 
-import { pullInbox } from '../../../lib/actions.ts'
-import { api, type SessionRow } from '../../../lib/api.ts'
-import { API_URL } from '../../../lib/config.ts'
-import { registerForPush } from '../../../lib/notifications.ts'
-import { usePrefs } from '../../../lib/prefs.ts'
-import { deleteAccount, signOut } from '../../../lib/auth.ts'
-import { relative } from '../../../lib/dates.ts'
-import { profile$ } from '../../../lib/spend.ts'
-import { useUserStore } from '../../../lib/stores.ts'
-import { useTheme } from '../../../theme/index.tsx'
-import { Screen, toast } from '../../../ui/layout.tsx'
-import { rise } from '../../../ui/motion.ts'
-import { Avatar, Button, Divider, Input, Row, SectionHeader, Segmented, Text, Tile, Toggle } from '../../../ui/primitives.tsx'
+import { pullInbox } from '../../lib/actions.ts'
+import { api, type SessionRow } from '../../lib/api.ts'
+import { API_URL } from '../../lib/config.ts'
+import { registerForPush } from '../../lib/notifications.ts'
+import { usePrefs } from '../../lib/prefs.ts'
+import { deleteAccount, signOut } from '../../lib/auth.ts'
+import { relative } from '../../lib/dates.ts'
+import { profile$ } from '../../lib/spend.ts'
+import { useUserStore } from '../../lib/stores.ts'
+import { useTheme } from '../../theme/index.tsx'
+import { Header, Screen, toast } from '../../ui/layout.tsx'
+import { rise } from '../../ui/motion.ts'
+import { Avatar, Button, Divider, Input, Row, SectionHeader, Segmented, Text, Tile, Toggle } from '../../ui/primitives.tsx'
 
 const SAMPLES = [
   {
@@ -111,8 +111,8 @@ export default function Me() {
   }
 
   return (
-    <Screen tabBar tone="sky" art="aurora" artHeight={300}>
-      <Animated.View entering={rise(0, 48)} style={{ alignItems: 'center', gap: 8, marginTop: 72 }}>
+    <Screen tone="sky" art="aurora" artHeight={300} header={<Header title="" />}>
+      <Animated.View entering={rise(0, 48)} style={{ alignItems: 'center', gap: 8, marginTop: 24 }}>
         <Avatar name={profile?.name ?? '?'} size={88} active />
         <Text variant="display" tone="accent" style={{ marginTop: 6 }}>
           {profile?.name}
