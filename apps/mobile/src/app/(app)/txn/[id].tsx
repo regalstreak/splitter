@@ -38,7 +38,7 @@ export default function TxnDetail() {
   const credit = txn.direction === 'credit'
 
   return (
-    <Screen header={<Header title="" />} art="aurora" artHeight={320}>
+    <Screen header={<Header title="" />} art="flow" artHeight={320}>
       <Animated.View entering={rise(0, 48)} style={{ alignItems: 'center', gap: 4, marginTop: 56, marginBottom: 24 }}>
         <Text variant="eyebrow" tone="accent">
           {cat.label}
@@ -134,7 +134,7 @@ export default function TxnDetail() {
         placeholder="Add a note"
         placeholderTextColor={t.textTertiary}
         multiline
-        keyboardAppearance="dark"
+        keyboardAppearance={t.scheme}
         style={{ minHeight: 80, borderRadius: radius.md, backgroundColor: t.surface, color: t.text, padding: 14, fontSize: 16, fontFamily: fonts.text, textAlignVertical: 'top' }}
       />
 

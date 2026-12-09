@@ -18,7 +18,7 @@ import {
 } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 
-import { fonts, KEYS, radius, useTheme } from '../theme/index.tsx'
+import { fonts, radius, useTheme } from '../theme/index.tsx'
 import { EASE_OUT } from './motion.ts'
 
 // ---- Text ---------------------------------------------------------------------------------
@@ -135,8 +135,8 @@ type ButtonProps = {
 
 export const Button = ({ title, onPress, variant = 'primary', size = 'lg', icon, loading, disabled, style, testID }: ButtonProps) => {
   const t = useTheme()
-  const bg = { primary: t.accent, white: '#FFFFFF', secondary: t.surface2, ghost: 'transparent', danger: t.surface2 }[variant]
-  const fg = { primary: t.accentText, white: '#1C1C1C', secondary: t.text, ghost: t.text, danger: KEYS.peach.key }[variant]
+  const bg = { primary: t.accent, white: t.ink, secondary: t.surface2, ghost: 'transparent', danger: t.surface2 }[variant]
+  const fg = { primary: t.accentText, white: t.onInk, secondary: t.text, ghost: t.text, danger: t.danger }[variant]
   const height = { lg: 54, md: 44, sm: 34 }[size]
   return (
     <Tap
@@ -188,8 +188,8 @@ export const IconButton = ({
   testID?: string
 }) => {
   const t = useTheme()
-  const bg = { accent: t.accent, surface: t.scrim, solid: t.surface2, clear: 'transparent', white: '#FFFFFF' }[tone]
-  const fg = tone === 'accent' || tone === 'white' ? '#1C1C1C' : t.text
+  const bg = { accent: t.accent, surface: t.scrim, solid: t.surface2, clear: 'transparent', white: t.ink }[tone]
+  const fg = tone === 'accent' ? t.accentText : tone === 'white' ? t.onInk : t.text
   return (
     <Tap
       testID={testID}
@@ -383,7 +383,7 @@ export const Input = forwardRef<TextInput, TextInputProps & { label?: string; hi
         placeholderTextColor={t.textTertiary}
         selectionColor={t.accent}
         cursorColor={t.accent}
-        keyboardAppearance="dark"
+        keyboardAppearance={t.scheme}
         {...rest}
         style={[{ height: 54, borderRadius: radius.md, backgroundColor: t.surface, paddingHorizontal: 16, color: t.text, fontSize: 16, fontFamily: fonts.textMedium }, style]}
       />
@@ -406,7 +406,7 @@ export const Toggle = ({ value, onChange }: { value: boolean; onChange: (v: bool
         onChange(v)
       }}
       trackColor={{ true: t.accent, false: t.surface3 }}
-      thumbColor="#fff"
+      thumbColor="#FFFFFF"
       ios_backgroundColor={t.surface3}
     />
   )

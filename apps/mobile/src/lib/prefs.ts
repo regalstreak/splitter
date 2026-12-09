@@ -3,14 +3,16 @@ import { create } from 'zustand'
 
 /** Device-local preferences persisted in a tiny SQLite key-value store. */
 export type Prefs = {
-  /** Ground colour. The app is dark-only by design. */
-  theme: 'dark' | 'black'
+  /** Ground colour. Black unless the user picked another. */
+  theme: 'black' | 'dark' | 'light'
+  /** set once the user picks a theme, so the default can change for everyone else */
+  themeChosen: boolean
   hideAmounts: boolean
   appLock: boolean
   notificationsAsked: boolean
 }
 
-const DEFAULTS: Prefs = { theme: 'dark', hideAmounts: false, appLock: false, notificationsAsked: false }
+const DEFAULTS: Prefs = { theme: 'black', themeChosen: false, hideAmounts: false, appLock: false, notificationsAsked: false }
 const KEY = 'splitter.prefs'
 
 const load = (): Prefs => {
@@ -18,7 +20,8 @@ const load = (): Prefs => {
     const raw = Storage.getItemSync(KEY)
     if (!raw) return DEFAULTS
     const p = { ...DEFAULTS, ...JSON.parse(raw) } as Omit<Prefs, 'theme'> & { theme: string }
-    return { ...p, theme: p.theme === 'oled' || p.theme === 'black' ? 'black' : 'dark' }
+    const theme = !p.themeChosen ? 'black' : p.theme === 'light' ? 'light' : p.theme === 'dark' ? 'dark' : 'black'
+    return { ...p, theme }
   } catch {
     return DEFAULTS
   }

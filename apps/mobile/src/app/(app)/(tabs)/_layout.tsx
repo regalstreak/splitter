@@ -17,7 +17,8 @@ const ICONS: Record<string, [keyof typeof Ionicons.glyphMap, keyof typeof Ionico
 /** Chrome is white: active white, inactive white at 45%. */
 const TabItem = ({ name, label, focused, onPress }: { name: string; label: string; focused: boolean; onPress: () => void }) => {
   const [active, inactive] = ICONS[name] ?? ['ellipse', 'ellipse-outline']
-  const color = focused ? '#FFFFFF' : 'rgba(255,255,255,0.45)'
+  const t = useTheme()
+  const color = focused ? t.ink : t.inkMuted
   return (
     <Pressable
       testID={`tab-${name}`}
@@ -65,9 +66,9 @@ const TabBar = ({ state, descriptors, navigation }: BottomTabBarProps) => {
             haptic="medium"
             scaleTo={0.92}
             onPress={() => router.push('/expense/new')}
-            style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' }}
+            style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: t.ink, alignItems: 'center', justifyContent: 'center' }}
           >
-            <Ionicons name="add" size={28} color="#1C1C1C" />
+            <Ionicons name="add" size={28} color={t.onInk} />
           </Tap>
         </View>
         {items.slice(1)}

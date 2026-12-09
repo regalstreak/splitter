@@ -68,7 +68,7 @@ export const Bars = ({ values, height = 90, highlight, labels }: { values: numbe
       <View style={{ height, flexDirection: 'row', alignItems: 'flex-end', gap: 3 }}>
         {values.map((v, i) => (
           <View key={i} style={{ flex: 1, height, justifyContent: 'flex-end' }}>
-            <Bar ratio={v / max} color={i === highlight ? '#FFFFFF' : v > 0 ? t.accent : t.surface2} delay={i * 12} height={height} />
+            <Bar ratio={v / max} color={i === highlight ? t.ink : v > 0 ? t.accent : t.surface2} delay={i * 12} height={height} />
           </View>
         ))}
       </View>

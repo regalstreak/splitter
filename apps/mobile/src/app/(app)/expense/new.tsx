@@ -75,7 +75,7 @@ export default function NewExpense() {
             </ScrollView>
           ) : null}
           {groupId ? (
-            <Suspense fallback={<ActivityIndicator style={{ marginTop: 40 }} color="#FFFFFF" />}>
+            <Suspense fallback={<ActivityIndicator style={{ marginTop: 40 }} color="#8FB6FF" />}>
               <ExpenseForm key={groupId} groupId={groupId} txn={txn ?? null} expenseId={params.expenseId} />
             </Suspense>
           ) : null}
@@ -230,7 +230,7 @@ const ExpenseForm = ({ groupId, txn, expenseId }: { groupId: string; txn: TxnLik
                 placeholder="What was it for?"
                 placeholderTextColor={t.textTertiary}
                 selectionColor={t.accent}
-                keyboardAppearance="dark"
+                keyboardAppearance={t.scheme}
                 style={{ fontSize: 20, fontFamily: fonts.display, color: t.text, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: t.borderStrong }}
               />
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}>
@@ -295,7 +295,7 @@ const ExpenseForm = ({ groupId, txn, expenseId }: { groupId: string; txn: TxnLik
                           placeholder={splitType === 'shares' ? '1' : splitType === 'percent' ? '%' : '0'}
                           placeholderTextColor={t.textTertiary}
                           keyboardType="decimal-pad"
-                          keyboardAppearance="dark"
+                          keyboardAppearance={t.scheme}
                           style={{ width: 76, height: 38, borderRadius: radius.sm, backgroundColor: t.surface2, color: t.text, textAlign: 'right', paddingHorizontal: 10, fontSize: 16, fontFamily: fonts.textBold, fontVariant: ['tabular-nums'] }}
                         />
                       ) : null}

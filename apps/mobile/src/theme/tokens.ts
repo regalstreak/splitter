@@ -1,44 +1,40 @@
 /**
  * Splitter design tokens.
  *
- *  1. One dark ground. Pages sit on `bg`; nothing lighter than `surface` sits behind text.
- *  2. One key colour per screen (violet / peach / sky). Headlines, hero numbers, eyebrows, the
- *     primary action and the chart take `accent`. Never mix two keys on one screen.
- *  3. White belongs to the frame: chrome, list rows, body copy. Meaning comes from words
+ *  1. One ground per theme (black default, dark, light). Pages sit on `bg`; cards on `surface`.
+ *  2. One key colour for the whole app: blue. Headlines, hero numbers, eyebrows, the primary
+ *     action and the chart take `accent`. Nothing else is coloured.
+ *  3. `ink` belongs to the frame: chrome, list rows, body copy. Meaning comes from words
  *     ("you owe", "owes you"), not from a red/green pair.
- *  4. Colour lives in the aurora at the top edge (see ui/art.tsx). The middle of the screen is ground.
+ *  4. Colour lives in the flow art at the top edge (see ui/art.tsx). The middle of the screen is ground.
  *  5. Things arrive, then hold still. Fade + rise, no bounce.
  */
 
-export type KeyName = 'violet' | 'peach' | 'sky'
+export type KeyName = 'blue'
 
 export type KeySpec = {
   key: string
   glow: string
   glowRest: string
-  /** colours for the aurora blobs, darkest → brightest. Art only, never text or controls. */
-  aurora: readonly [string, string, string, string, string]
+  /** the flow shader's four colours, deepest → brightest. Art only, never text or controls. */
+  flow: readonly [string, string, string, string]
 }
 
 export const KEYS: Record<KeyName, KeySpec> = {
-  violet: {
-    key: '#B7A6FF',
-    glow: '#47359A',
-    glowRest: '#29223F',
-    aurora: ['#3A2A8C', '#6A4BE0', '#A36BE8', '#E58BC4', '#F6B9A6'],
+  blue: {
+    key: '#8FB6FF',
+    glow: '#264A9C',
+    glowRest: '#1B2640',
+    flow: ['#030A24', '#0F2D8C', '#2F6BEA', '#B9D4FF'],
   },
-  peach: {
-    key: '#F7A48F',
-    glow: '#8C3F3A',
-    glowRest: '#3A2522',
-    aurora: ['#7A2F45', '#C9506A', '#EE8A78', '#F6BC8E', '#9E7BEA'],
-  },
-  sky: {
-    key: '#9DBDFF',
-    glow: '#2D4A8F',
-    glowRest: '#1F2840',
-    aurora: ['#1F3486', '#3F66D8', '#7C9BF5', '#B09BF2', '#E6B8E8'],
-  },
+}
+
+/** The same blue, tuned for a light ground: deeper key for contrast, paler flow. */
+const LIGHT_KEY: KeySpec = {
+  key: '#2563EB',
+  glow: '#BFD3FF',
+  glowRest: '#E3ECFF',
+  flow: ['#DCE7FF', '#A9C4FF', '#5C8DF6', '#FFFFFF'],
 }
 
 export type Palette = {
@@ -52,40 +48,45 @@ export type Palette = {
   text: string
   textSecondary: string
   textTertiary: string
-  /** the screen's key colour */
+  /** the key colour (blue) */
   accent: string
   accentText: string
   accentSoft: string
-  keyName: KeyName
   keySpec: KeySpec
-  /** money coming to you → key; money you owe → plain white. Words carry the meaning. */
+  /** money coming to you → key; money you owe → plain text. Words carry the meaning. */
   positive: string
   positiveSoft: string
   negative: string
   negativeSoft: string
   warning: string
+  danger: string
   overlay: string
   scrim: string
   track: string
   tabBar: string
-  scheme: 'dark'
+  /** the frame: tab icons, the add button, toasts, chart highlight. White on dark, ink on light. */
+  ink: string
+  inkMuted: string
+  /** text / icons sitting on `ink` */
+  onInk: string
+  /** how strong the grain over the aurora is */
+  grain: number
+  scheme: 'dark' | 'light'
 }
 
-const withKey = (base: Omit<Palette, 'accent' | 'accentSoft' | 'keyName' | 'keySpec' | 'positive' | 'positiveSoft' | 'warning'>, name: KeyName): Palette => {
-  const k = KEYS[name]
-  return {
-    ...base,
-    accent: k.key,
-    accentSoft: k.glowRest,
-    keyName: name,
-    keySpec: k,
-    positive: k.key,
-    positiveSoft: k.glowRest,
-    warning: k.key,
-  }
-}
+type Ground = Omit<Palette, 'accent' | 'accentSoft' | 'keySpec' | 'positive' | 'positiveSoft' | 'warning'>
 
-const ground = {
+const withKey = (base: Ground, k: KeySpec): Palette => ({
+  ...base,
+  accent: k.key,
+  accentSoft: k.glowRest,
+  keySpec: k,
+  positive: k.key,
+  positiveSoft: k.glowRest,
+  warning: k.key,
+})
+
+const dark: Ground = {
   bg: '#1C1C1C',
   bgElevated: '#202020',
   surface: '#232323',
@@ -96,18 +97,23 @@ const ground = {
   text: '#FFFFFF',
   textSecondary: 'rgba(255,255,255,0.62)',
   textTertiary: 'rgba(255,255,255,0.40)',
-  accentText: '#1C1C1C',
+  accentText: '#0B1220',
   negative: '#FFFFFF',
   negativeSoft: '#2A2A2A',
+  danger: '#FF8F8F',
   overlay: 'rgba(0,0,0,0.6)',
   scrim: 'rgba(28,28,28,0.65)',
   track: 'rgba(255,255,255,0.15)',
   tabBar: '#1C1C1C',
-  scheme: 'dark' as const,
+  ink: '#FFFFFF',
+  inkMuted: 'rgba(255,255,255,0.45)',
+  onInk: '#111111',
+  grain: 1,
+  scheme: 'dark',
 }
 
-const black = {
-  ...ground,
+const black: Ground = {
+  ...dark,
   bg: '#000000',
   bgElevated: '#0A0A0A',
   surface: '#121212',
@@ -118,9 +124,36 @@ const black = {
   tabBar: '#000000',
 }
 
-export type GroundName = 'dark' | 'black'
+const light: Ground = {
+  bg: '#F5F6FA',
+  bgElevated: '#FFFFFF',
+  surface: '#FFFFFF',
+  surface2: '#ECEEF4',
+  surface3: '#E0E3EC',
+  border: 'rgba(13,17,26,0.07)',
+  borderStrong: 'rgba(13,17,26,0.13)',
+  text: '#0D111A',
+  textSecondary: 'rgba(13,17,26,0.62)',
+  textTertiary: 'rgba(13,17,26,0.42)',
+  accentText: '#FFFFFF',
+  negative: '#0D111A',
+  negativeSoft: '#ECEEF4',
+  danger: '#D93A3A',
+  overlay: 'rgba(13,17,26,0.35)',
+  scrim: 'rgba(255,255,255,0.72)',
+  track: 'rgba(13,17,26,0.12)',
+  tabBar: '#F5F6FA',
+  ink: '#0D111A',
+  inkMuted: 'rgba(13,17,26,0.42)',
+  onInk: '#FFFFFF',
+  grain: 0.35,
+  scheme: 'light',
+}
 
-export const makePalette = (g: GroundName, key: KeyName): Palette => withKey(g === 'black' ? black : ground, key)
+export type GroundName = 'black' | 'dark' | 'light'
+
+export const makePalette = (g: GroundName): Palette =>
+  g === 'light' ? withKey(light, LIGHT_KEY) : withKey(g === 'dark' ? dark : black, KEYS.blue)
 
 export const radius = { xs: 8, sm: 12, md: 12, lg: 16, xl: 20, pill: 999 }
 export const space = (n: number) => n * 4
@@ -149,13 +182,3 @@ export const motion = {
   riseRow: 16,
   loopField: 5400,
 } as const
-
-/** Deterministic pick of a key colour for a thing (group covers etc). */
-export const keyFor = (seed: string): KeyName => {
-  let h = 0
-  for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0
-  return (['violet', 'peach', 'sky'] as const)[h % 3]!
-}
-
-/** @deprecated kept for callers that still want a stable seed colour (charts). */
-export const colorFor = (seed: string) => KEYS[keyFor(seed)].key

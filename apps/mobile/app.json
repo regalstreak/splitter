@@ -6,9 +6,9 @@
     "version": "0.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
-    "backgroundColor": "#1C1C1C",
+    "backgroundColor": "#000000",
     "ios": {
       "bundleIdentifier": "com.regalstreak.splitter",
       "supportsTablet": false,
@@ -32,7 +32,7 @@
       "predictiveBackGestureEnabled": false,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#1C1C1C"
+        "backgroundColor": "#0E2268"
       }
     },
     "plugins": [
@@ -40,7 +40,7 @@
       [
         "expo-notifications",
         {
-          "color": "#C9F56C"
+          "color": "#8FB6FF"
         }
       ],
       [
@@ -49,7 +49,7 @@
           "image": "./assets/splash-icon.png",
           "imageWidth": 120,
           "resizeMode": "contain",
-          "backgroundColor": "#1C1C1C"
+          "backgroundColor": "#000000"
         }
       ],
       "expo-sqlite",

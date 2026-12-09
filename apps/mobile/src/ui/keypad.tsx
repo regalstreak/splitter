@@ -21,7 +21,8 @@ export const applyKey = (value: string, key: string): string => {
 const Key = ({ k, onPress }: { k: string; onPress: (k: string) => void }) => {
   const t = useTheme()
   const p = useSharedValue(0)
-  const style = useAnimatedStyle(() => ({ transform: [{ scale: 1 - p.value * 0.08 }], backgroundColor: `rgba(255,255,255,${p.value * 0.08})` }))
+  const pressRgb = t.scheme === 'light' ? '13,17,26' : '255,255,255'
+  const style = useAnimatedStyle(() => ({ transform: [{ scale: 1 - p.value * 0.08 }], backgroundColor: `rgba(${pressRgb},${p.value * 0.08})` }))
   return (
     <Pressable
       accessibilityRole="button"

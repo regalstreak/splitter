@@ -12,7 +12,7 @@ import { monthKey, monthLabel } from '../../../../lib/dates.ts'
 import { useGroupSummary } from '../../../../lib/hub.tsx'
 import { usePrefs } from '../../../../lib/prefs.ts'
 import { useGroupStore } from '../../../../lib/stores.ts'
-import { fonts, type KeyName } from '../../../../theme/index.tsx'
+import { fonts } from '../../../../theme/index.tsx'
 import { GroupCover } from '../../../../ui/art.tsx'
 import { Header, Money, Screen } from '../../../../ui/layout.tsx'
 import { fadeBody, rise } from '../../../../ui/motion.ts'
@@ -26,7 +26,7 @@ const settlements$ = queryDb(groupTables.settlements.where({ deletedAt: null }).
 export default function GroupScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
   return (
-    <Suspense fallback={<ActivityIndicator style={{ flex: 1 }} color="#FFFFFF" />}>
+    <Suspense fallback={<ActivityIndicator style={{ flex: 1 }} color="#8FB6FF" />}>
       <GroupDetail id={id!} />
     </Suspense>
   )
@@ -98,7 +98,6 @@ const GroupDetail = ({ id }: { id: string }) => {
   if (!summary) return <Header title="" />
 
   const net = summary.myNet
-  const tone: KeyName = net > 0 ? 'violet' : net < 0 ? 'peach' : 'sky'
   const active = members.filter((m) => !m.removedAt)
   const owedBy = summary.debts.filter((d) => d.to === me).map((d) => nameOf(d.from))
   const oweTo = summary.debts.filter((d) => d.from === me).map((d) => nameOf(d.to))
@@ -107,8 +106,7 @@ const GroupDetail = ({ id }: { id: string }) => {
 
   return (
     <Screen
-      tone={tone}
-      art="aurora"
+      art="flow"
       artHeight={400}
       header={<Header title="" right={<IconButton icon="settings-outline" label="Group settings" testID="group-settings" onPress={() => router.push(`/group/${id}/settings`)} />} />}
     >

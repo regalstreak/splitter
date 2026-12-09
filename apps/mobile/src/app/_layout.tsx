@@ -1,6 +1,6 @@
 import '../polyfill.ts'
 
-import { DarkTheme, ThemeProvider as NavThemeProvider } from '@react-navigation/native'
+import { DarkTheme, DefaultTheme, ThemeProvider as NavThemeProvider } from '@react-navigation/native'
 import { StoreRegistryProvider } from '@livestore/react'
 import { useFonts } from 'expo-font'
 import * as SplashScreen from 'expo-splash-screen'
@@ -51,7 +51,7 @@ const Root = () => {
   }, [ready])
 
   const navTheme = useMemo(() => {
-    const base = DarkTheme
+    const base = t.scheme === 'light' ? DefaultTheme : DarkTheme
     return { ...base, colors: { ...base.colors, background: t.bg, card: t.bg, text: t.text, border: t.border, primary: t.accent } }
   }, [t])
 
@@ -59,7 +59,7 @@ const Root = () => {
 
   return (
     <NavThemeProvider value={navTheme}>
-      <StatusBar style="light" />
+      <StatusBar style={t.scheme === 'light' ? 'dark' : 'light'} />
       <StoreRegistryProvider key={generation} storeRegistry={registry}>
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg } }}>
           <Stack.Protected guard={!session}>

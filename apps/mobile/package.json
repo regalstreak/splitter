@@ -15,6 +15,7 @@
     "@livestore/peer-deps": "0.5.1",
     "@livestore/react": "0.5.1",
     "@livestore/sync-cf": "0.5.1",
+    "@shopify/react-native-skia": "2.2.12",
     "@splitter/core": "workspace:*",
     "@splitter/schema": "workspace:*",
     "effect": "4.1.4",

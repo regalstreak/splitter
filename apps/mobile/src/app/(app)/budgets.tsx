@@ -27,7 +27,7 @@ export default function Budgets() {
   }
 
   return (
-    <Screen tone="peach" header={<Header title="Monthly budgets" />}>
+    <Screen header={<Header title="Monthly budgets" />}>
       <Text variant="body" tone="secondary" style={{ marginBottom: 14 }}>
         Your share of group expenses counts too. Leave empty for no budget.
       </Text>
@@ -41,7 +41,7 @@ export default function Budgets() {
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12 }}>
                 <View style={{ flex: 1, gap: 8 }}>
                   <Text variant="bodyStrong">{c.label}</Text>
-                  {b ? <Progress value={used / b.amount} color={used > b.amount ? t.accent : '#FFFFFF'} height={3} /> : <Text variant="caption" tone="secondary">{used ? `${formatMoney(used)} this month` : 'No spend yet'}</Text>}
+                  {b ? <Progress value={used / b.amount} color={used > b.amount ? t.accent : t.ink} height={3} /> : <Text variant="caption" tone="secondary">{used ? `${formatMoney(used)} this month` : 'No spend yet'}</Text>}
                 </View>
                 <TextInput
                   value={drafts[c.id] ?? (b ? toDecimalString(b.amount).replace(/\.00$/, '') : '')}
@@ -50,7 +50,7 @@ export default function Budgets() {
                   placeholder="No limit"
                   placeholderTextColor={t.textTertiary}
                   keyboardType="decimal-pad"
-                  keyboardAppearance="dark"
+                  keyboardAppearance={t.scheme}
                   style={{ width: 104, height: 40, borderRadius: radius.sm, backgroundColor: t.surface, color: t.text, textAlign: 'right', paddingHorizontal: 12, fontSize: 15, fontFamily: fonts.textBold, fontVariant: ['tabular-nums'] }}
                 />
               </View>

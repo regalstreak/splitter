@@ -45,7 +45,7 @@ export default function NewTxn() {
           onChangeText={setMerchant}
           placeholder="Where? (e.g. Chai point)"
           placeholderTextColor={t.textTertiary}
-          keyboardAppearance="dark"
+          keyboardAppearance={t.scheme}
           style={{ fontSize: 18, fontFamily: fonts.display, color: t.text, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: t.borderStrong }}
         />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>

@@ -21,7 +21,7 @@ const Loading = () => {
   const t = useTheme()
   return (
     <View style={{ flex: 1, backgroundColor: t.bg, alignItems: 'center', justifyContent: 'center' }}>
-      <ActivityIndicator color="#FFFFFF" />
+      <ActivityIndicator color="#8FB6FF" />
     </View>
   )
 }

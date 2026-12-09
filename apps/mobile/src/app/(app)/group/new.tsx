@@ -116,7 +116,7 @@ export default function NewGroup() {
                 returnKeyType="done"
                 blurOnSubmit={false}
                 autoCapitalize="words"
-                keyboardAppearance="dark"
+                keyboardAppearance={t.scheme}
                 style={{ flex: 1, height: 50, borderRadius: radius.md, backgroundColor: t.surface, paddingHorizontal: 16, color: t.text, fontSize: 16, fontFamily: fonts.textMedium }}
               />
               <IconButton testID="add-member" icon="add" label="Add member" tone="accent" size={50} onPress={addDraft} />

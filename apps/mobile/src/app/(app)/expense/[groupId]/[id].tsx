@@ -18,7 +18,7 @@ import { Avatar, Badge, Button, Divider, SectionHeader, Text } from '../../../..
 export default function ExpenseDetailScreen() {
   const { groupId, id } = useLocalSearchParams<{ groupId: string; id: string }>()
   return (
-    <Suspense fallback={<ActivityIndicator style={{ flex: 1 }} color="#FFFFFF" />}>
+    <Suspense fallback={<ActivityIndicator style={{ flex: 1 }} color="#8FB6FF" />}>
       <ExpenseDetail groupId={groupId!} id={id!} />
     </Suspense>
   )
@@ -52,7 +52,7 @@ const ExpenseDetail = ({ groupId, id }: { groupId: string; id: string }) => {
           right={!deleted && canChange ? <Button title="Edit" size="sm" variant="secondary" onPress={() => router.push(`/expense/new?groupId=${groupId}&expenseId=${id}`)} /> : undefined}
         />
       }
-      art="aurora"
+      art="flow"
       artHeight={320}
     >
       <Animated.View entering={rise(0, 48)} style={{ alignItems: 'center', gap: 4, marginTop: 56, marginBottom: 8 }}>

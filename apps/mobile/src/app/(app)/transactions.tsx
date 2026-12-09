@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { FlatList, ScrollView, View } from 'react-native'
 
 import { DayHeader, FeedRow } from '../../features/rows.tsx'
-import { monthRange, startOfDay } from '../../lib/dates.ts'
+import { monthKey, monthLabel, monthRange, shiftMonth, startOfDay } from '../../lib/dates.ts'
 import { useFeed, type FeedItem } from '../../lib/spend.ts'
 import { useTheme } from '../../theme/index.tsx'
 import { Header } from '../../ui/layout.tsx'
@@ -17,6 +17,31 @@ const FILTERS = [
   { value: 'in', label: 'Money in' },
 ] as const
 
+type Range = { key: string; label: string; start: number; end: number }
+
+/** Preset timeframes. Computed on render so "this month" is always right. */
+const presets = (): Range[] => {
+  const now = Date.now()
+  const m = monthKey(now)
+  const year = new Date().getFullYear()
+  const r = (key: string, label: string, start: number, end: number) => ({ key, label, start, end })
+  return [
+    r('this', 'This month', monthRange(m).start, Infinity),
+    r('last', 'Last month', monthRange(shiftMonth(m, -1)).start, monthRange(m).start),
+    r('3m', 'Last 3 months', monthRange(shiftMonth(m, -2)).start, Infinity),
+    r('year', String(year), new Date(year, 0, 1).getTime(), Infinity),
+  ]
+}
+
+/** Everything a typed search can match: place, card, note, group, category, date and amount. */
+const haystack = (x: FeedItem) => {
+  const d = new Date(x.at)
+  const date = d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+  const month = d.toLocaleDateString('en-IN', { month: 'long' })
+  const amount = (x.amount / 100).toFixed(2).replace(/\.00$/, '')
+  return `${x.title} ${x.txn?.accountLabel ?? ''} ${x.txn?.note ?? ''} ${x.share?.groupName ?? ''} ${categoryOf(x.category).label} ${date} ${month} ${amount}`.toLowerCase()
+}
+
 type Row = { kind: 'day'; at: number; key: string } | { kind: 'item'; item: FeedItem; key: string }
 
 export default function Transactions() {
@@ -25,20 +50,29 @@ export default function Transactions() {
   const feed = useFeed()
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState<(typeof FILTERS)[number]['value']>('all')
+  const ranges = useMemo(() => {
+    const list = presets()
+    // opened from Home on a past month: offer that month as its own option
+    if (params.month && params.month !== monthKey(Date.now()) && params.month !== shiftMonth(monthKey(Date.now()), -1)) {
+      const { start, end } = monthRange(params.month)
+      list.unshift({ key: params.month, label: monthLabel(params.month), start, end })
+    }
+    return list
+  }, [params.month])
+  const initialRange = params.month
+    ? (ranges.find((r) => r.key === params.month) ?? ranges.find((r) => r.key === (params.month === monthKey(Date.now()) ? 'this' : 'last')) ?? null)
+    : null
+  const [range, setRange] = useState<Range | null>(initialRange)
 
   const rows = useMemo(() => {
-    const range = params.month ? monthRange(params.month) : null
-    const query = q.trim().toLowerCase()
+    const query = q.trim().toLowerCase().replace(/[₹,]/g, '')
     const list = feed.filter((x) => {
       if (params.category && (x.category !== params.category || !x.counts)) return false
       if (range && (x.at < range.start || x.at >= range.end)) return false
       if (filter === 'spends' && !x.counts) return false
       if (filter === 'groups' && x.kind !== 'share') return false
       if (filter === 'in' && !x.credit) return false
-      if (query) {
-        const hay = `${x.title} ${x.txn?.accountLabel ?? ''} ${x.txn?.note ?? ''} ${x.share?.groupName ?? ''} ${categoryOf(x.category).label}`.toLowerCase()
-        if (!hay.includes(query)) return false
-      }
+      if (query && !query.split(/\s+/).every((w) => haystack(x).includes(w))) return false
       return true
     })
     const out: Row[] = []
@@ -50,7 +84,7 @@ export default function Transactions() {
       out.push({ kind: 'item', item, key: item.key })
     }
     return out
-  }, [feed, q, filter, params.category, params.month])
+  }, [feed, q, filter, range, params.category])
 
   const title = params.category ? categoryOf(params.category).label : 'Transactions'
 
@@ -58,7 +92,13 @@ export default function Transactions() {
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <Header title={title} right={<IconButton icon="add" label="Add spend" onPress={() => router.push('/txn/new')} />} />
       <View style={{ paddingHorizontal: 20, gap: 12, paddingBottom: 6 }}>
-        <Input testID="txn-search" placeholder="Search places, groups, cards" value={q} onChangeText={setQ} clearButtonMode="while-editing" style={{ height: 46 }} />
+        <Input testID="txn-search" placeholder="Place, group, card, date or amount" value={q} onChangeText={setQ} clearButtonMode="while-editing" style={{ height: 46 }} />
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+          <Chip label="Any time" icon="calendar-outline" selected={!range} onPress={() => setRange(null)} />
+          {ranges.map((r) => (
+            <Chip key={r.key} label={r.label} selected={range?.key === r.key} onPress={() => setRange(r)} />
+          ))}
+        </ScrollView>
         {params.category ? null : (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             {FILTERS.map((f) => (

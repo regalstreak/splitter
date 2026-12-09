@@ -111,7 +111,7 @@ export default function Me() {
   }
 
   return (
-    <Screen tone="sky" art="aurora" artHeight={300} header={<Header title="" />}>
+    <Screen art="flow" artHeight={300} header={<Header title="" />}>
       <Animated.View entering={rise(0, 48)} style={{ alignItems: 'center', gap: 8, marginTop: 24 }}>
         <Avatar name={profile?.name ?? '?'} size={88} active />
         <Text variant="display" tone="accent" style={{ marginTop: 6 }}>
@@ -159,13 +159,14 @@ export default function Me() {
       <SectionHeader title="Appearance" />
       <View style={{ gap: 18 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Text variant="bodyStrong">Background</Text>
+          <Text variant="bodyStrong">Theme</Text>
           <Segmented
             value={prefs.theme}
-            onChange={(theme) => prefs.set({ theme })}
+            onChange={(theme) => prefs.set({ theme, themeChosen: true })}
             options={[
-              { value: 'dark', label: 'Dark' },
               { value: 'black', label: 'Black' },
+              { value: 'dark', label: 'Dark' },
+              { value: 'light', label: 'Light' },
             ]}
           />
         </View>

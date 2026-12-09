@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { create } from 'zustand'
 
 import { usePrefs } from '../lib/prefs.ts'
-import { fonts, KeyScope, radius, useTheme, type KeyName } from '../theme/index.tsx'
+import { fonts, radius, useTheme } from '../theme/index.tsx'
 import { Field, type FieldKind } from './art.tsx'
 import { EASE_COUNT, rise } from './motion.ts'
 import { IconButton, Text, type TextVariant } from './primitives.tsx'
@@ -28,7 +28,6 @@ type ScreenProps = ScrollViewProps & {
   header?: ReactNode
   contentStyle?: StyleProp<ViewStyle>
   /** key colour for this screen */
-  tone?: KeyName
   /** background art in the top band */
   art?: FieldKind
   artHeight?: number
@@ -38,9 +37,9 @@ type ScreenProps = ScrollViewProps & {
  * Scrollable screen. The header floats over the content (so the art can run under it) and its
  * ground fades in once content scrolls beneath it.
  */
-export const Screen = ({ tone, ...props }: ScreenProps) => (tone ? <KeyScope k={tone}><ScreenInner {...props} /></KeyScope> : <ScreenInner {...props} />)
+export const Screen = (props: ScreenProps) => <ScreenInner {...props} />
 
-const ScreenInner = ({ children, scroll = true, tabBar = false, padded = true, header, contentStyle, art, artHeight = 340, ...rest }: Omit<ScreenProps, 'tone'>) => {
+const ScreenInner = ({ children, scroll = true, tabBar = false, padded = true, header, contentStyle, art, artHeight = 340, ...rest }: ScreenProps) => {
   const t = useTheme()
   const insets = useSafeAreaInsets()
   const [headerH, setHeaderH] = useState(() => (header ? headerHeightGuess(header, insets.top) : insets.top))
@@ -226,8 +225,9 @@ export const useToast = create<ToastState>((set) => ({
 
 export const toast = (message: string, icon?: ToastState['icon']) => useToast.getState().show(message, icon)
 
-/** White pill (chrome is white). Rises in, holds, fades. */
+/** Ink pill (the frame colour). Rises in, holds, fades. */
 export const ToastHost = () => {
+  const t = useTheme()
   const insets = useSafeAreaInsets()
   const { message, icon, key } = useToast()
   useEffect(() => {
@@ -244,9 +244,9 @@ export const ToastHost = () => {
       pointerEvents="none"
       style={{ position: 'absolute', top: insets.top + 8, left: 20, right: 20, alignItems: 'center', zIndex: 1000 }}
     >
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 18, height: 46, borderRadius: radius.pill, backgroundColor: '#FFFFFF' }}>
-        <Ionicons name={icon} size={18} color="#1C1C1C" />
-        <Text variant="label" numberOfLines={2} style={{ color: '#1C1C1C', fontFamily: fonts.textBold }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 18, height: 46, borderRadius: radius.pill, backgroundColor: t.ink }}>
+        <Ionicons name={icon} size={18} color={t.onInk} />
+        <Text variant="label" numberOfLines={2} style={{ color: t.onInk, fontFamily: fonts.textBold }}>
           {message}
         </Text>
       </View>

@@ -24,13 +24,12 @@ one-tap **“Split with &lt;group&gt;”** action.
 Started from a study of Spotify Wrapped's structure (one key colour, art at the edges, big type),
 then moved away from its look:
 
-- **One dark ground** (`#1C1C1C`, or black). Dark-only by design.
-- **One accent colour per screen**: violet (Home, adding), sky (Groups, You), peach (Insights). A group
-  page takes violet when you're owed, peach when you owe, sky when settled. Meaning comes from the
-  words ("you owe", "owes you"), not from a red/green pair.
-- **White belongs to the frame**: tab bar, add button, toasts and list rows.
-- **Colour lives in the art, at the edges**: a soft aurora of overlapping colour blobs drifting on two
-  slow clocks, under grain (`ui/art.tsx`). Group covers are small versions of the same art.
+- **One colour for the whole app: blue.** Meaning comes from the words ("to get back", "you owe"),
+  not from a red/green pair. Themes: black (default), dark and light.
+- **Ink belongs to the frame** (white on dark, near-black on light): tab bar, add button, toasts.
+- **Colour lives in the art, at the edges**: "flow", a domain-warped noise shader in four blues with grain,
+  drifting slowly on the GPU via Skia (`ui/art.tsx`). Group covers are still frames of it, picked by group id.
+- **Mark**: a pie with one share pulled out (`assets/brand/*.svg`; icons are rendered from these).
 - **Type**: Archivo Expanded Black for headlines and numbers, Archivo Expanded Light for section
   labels, Figtree for body text. These are static instances generated from the variable fonts and live in `assets/fonts/`.
 - **Motion**: fade and rise once, 650 ms on `cubic-bezier(.3,.95,.85,1)`, 100 ms stagger. Hero numbers count up.
