@@ -64,8 +64,12 @@ const auth = async (c: Ctx, next: () => Promise<void>) => {
   await next()
 }
 
-/** Quick account without Google (name only). Google sign-in links/creates accounts by Google id. */
+/**
+ * Name-only test accounts. LOCAL DEV ONLY: there is no proof of identity and no recovery, so this
+ * must never be reachable on a deployed server. Real sign-in goes through a verified identity.
+ */
 app.post('/auth/signup', async (c) => {
+  if (!isDev(c.env)) return c.json({ error: 'Test signup is disabled. Sign in with a verified account.' }, 403)
   const body = await c.req.json<{ name?: string; email?: string; upiVpa?: string }>()
   const name = body.name?.trim()
   if (!name) return c.json({ error: 'Name is required' }, 400)
