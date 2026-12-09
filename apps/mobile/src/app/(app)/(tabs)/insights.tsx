@@ -38,7 +38,7 @@ const RankRow = ({ rank, title, amount, ratio, note, onPress }: { rank: number; 
   </Tap>
 )
 
-export default function Spend() {
+export default function Insights() {
   const [month, setMonth] = useState(monthKey(Date.now()))
   const spend = useMonthSpend(month)
   const prev = useMonthSpend(shiftMonth(month, -1))
@@ -65,8 +65,8 @@ export default function Spend() {
   const maxPlace = Math.max(1, ...spend.merchants.map(([, a]) => a))
 
   return (
-    <Screen tabBar tone="coral" art="corner" artHeight={280}>
-      <PageTitle right={<IconButton icon="list" label="All transactions" tone="solid" onPress={() => router.push('/transactions')} />}>Spend</PageTitle>
+    <Screen tabBar tone="peach" art="corner" artHeight={280}>
+      <PageTitle right={<IconButton icon="search" label="All transactions" tone="solid" onPress={() => router.push('/transactions')} />}>Insights</PageTitle>
 
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 4 }}>
         <IconButton icon="chevron-back" label="Previous month" onPress={() => setMonth(shiftMonth(month, -1))} size={36} tone="clear" />

@@ -52,7 +52,7 @@ const ExpenseDetail = ({ groupId, id }: { groupId: string; id: string }) => {
           right={!deleted && canChange ? <Button title="Edit" size="sm" variant="secondary" onPress={() => router.push(`/expense/new?groupId=${groupId}&expenseId=${id}`)} /> : undefined}
         />
       }
-      art="arcs"
+      art="aurora"
       artHeight={320}
     >
       <Animated.View entering={rise(0, 48)} style={{ alignItems: 'center', gap: 4, marginTop: 56, marginBottom: 8 }}>

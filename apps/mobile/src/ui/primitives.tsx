@@ -136,7 +136,7 @@ type ButtonProps = {
 export const Button = ({ title, onPress, variant = 'primary', size = 'lg', icon, loading, disabled, style, testID }: ButtonProps) => {
   const t = useTheme()
   const bg = { primary: t.accent, white: '#FFFFFF', secondary: t.surface2, ghost: 'transparent', danger: t.surface2 }[variant]
-  const fg = { primary: t.accentText, white: '#1C1C1C', secondary: t.text, ghost: t.text, danger: KEYS.coral.key }[variant]
+  const fg = { primary: t.accentText, white: '#1C1C1C', secondary: t.text, ghost: t.text, danger: KEYS.peach.key }[variant]
   const height = { lg: 54, md: 44, sm: 34 }[size]
   return (
     <Tap

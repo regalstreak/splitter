@@ -1,49 +1,43 @@
 /**
  * Splitter design tokens.
  *
- * Rules (adapted from a frame-by-frame study of Spotify Wrapped):
  *  1. One dark ground. Pages sit on `bg`; nothing lighter than `surface` sits behind text.
- *  2. One key colour per screen (lime / lilac / coral). Headlines, hero numbers, eyebrows, the primary
- *     action and the chart all take `accent`. Never mix two keys on one screen.
+ *  2. One key colour per screen (violet / peach / sky). Headlines, hero numbers, eyebrows, the
+ *     primary action and the chart take `accent`. Never mix two keys on one screen.
  *  3. White belongs to the frame: chrome, list rows, body copy. Meaning comes from words
  *     ("you owe", "owes you"), not from a red/green pair.
- *  4. Colour lives in the art, at the edges (see ui/art.tsx). The middle of the screen is ground.
+ *  4. Colour lives in the aurora at the top edge (see ui/art.tsx). The middle of the screen is ground.
  *  5. Things arrive, then hold still. Fade + rise, no bounce.
  */
 
-export type KeyName = 'lime' | 'lilac' | 'coral'
+export type KeyName = 'violet' | 'peach' | 'sky'
 
 export type KeySpec = {
   key: string
   glow: string
   glowRest: string
-  /** eight-stop ramp for field art only — never for text or controls */
-  ramp: readonly [string, string, string, string, string, string, string, string]
-  /** five stops, halo → hot core, used for the art bands */
-  band: readonly [string, string, string, string, string]
+  /** colours for the aurora blobs, darkest → brightest. Art only, never text or controls. */
+  aurora: readonly [string, string, string, string, string]
 }
 
 export const KEYS: Record<KeyName, KeySpec> = {
-  lime: {
-    key: '#C9F56C',
-    glow: '#526527',
-    glowRest: '#303621',
-    ramp: ['#2C4423', '#4E792A', '#856A3D', '#C34D5F', '#A85597', '#7E69F0', '#A1BCF8', '#B5E4FB'],
-    band: ['#26391F', '#4E792A', '#8DBE3E', '#7E69F0', '#B5E4FB'],
+  violet: {
+    key: '#B7A6FF',
+    glow: '#47359A',
+    glowRest: '#29223F',
+    aurora: ['#3A2A8C', '#6A4BE0', '#A36BE8', '#E58BC4', '#F6B9A6'],
   },
-  lilac: {
-    key: '#968EF1',
-    glow: '#422E8E',
-    glowRest: '#2E2454',
-    ramp: ['#2B234B', '#5138C7', '#6A82DF', '#6BA584', '#568320', '#6F9B41', '#BDEFE8', '#E3C976'],
-    band: ['#2B234B', '#5138C7', '#6A82DF', '#6BA584', '#BDEFE8'],
+  peach: {
+    key: '#F7A48F',
+    glow: '#8C3F3A',
+    glowRest: '#3A2522',
+    aurora: ['#7A2F45', '#C9506A', '#EE8A78', '#F6BC8E', '#9E7BEA'],
   },
-  coral: {
-    key: '#EB7D81',
-    glow: '#8F3842',
-    glowRest: '#382124',
-    ramp: ['#4F262A', '#A03936', '#B76038', '#849B3D', '#3AD457', '#2EAF9B', '#4891EE', '#A9FFFA'],
-    band: ['#4F262A', '#A03936', '#D9736A', '#4891EE', '#A9FFFA'],
+  sky: {
+    key: '#9DBDFF',
+    glow: '#2D4A8F',
+    glowRest: '#1F2840',
+    aurora: ['#1F3486', '#3F66D8', '#7C9BF5', '#B09BF2', '#E6B8E8'],
   },
 }
 
@@ -160,7 +154,7 @@ export const motion = {
 export const keyFor = (seed: string): KeyName => {
   let h = 0
   for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0
-  return (['lilac', 'coral', 'lime'] as const)[h % 3]!
+  return (['violet', 'peach', 'sky'] as const)[h % 3]!
 }
 
 /** @deprecated kept for callers that still want a stable seed colour (charts). */

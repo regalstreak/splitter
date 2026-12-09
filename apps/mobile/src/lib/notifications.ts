@@ -90,7 +90,7 @@ type TxnPayload = { type: 'txn'; txn: InboxTxn; suggestion?: { groupId: string; 
 /**
  * Notification payloads are a hint, never the source of truth: the transaction is re-read from
  * the server (or the already-synced local copy) before anything is changed. If neither is
- * available, nothing is written and the user lands on the review screen instead.
+ * available, nothing is written and the user lands on the spend feed instead.
  */
 const authoritativeTxn = async (hint: InboxTxn): Promise<InboxTxn | null> => {
   if (typeof hint?.id !== 'string' || !/^mail_[a-f0-9]{24}$/.test(hint.id)) return null
@@ -108,7 +108,7 @@ const handleResponse = async (response: Notifications.NotificationResponse) => {
   if (data?.type !== 'txn' || !data.txn) return
   const txn = await authoritativeTxn(data.txn)
   if (!txn) {
-    navigate('/review')
+    navigate('/')
     return
   }
   const userStore = await getUserStore()
@@ -139,7 +139,7 @@ const handleResponse = async (response: Notifications.NotificationResponse) => {
       navigate(`/expense/new?txnId=${txn.id}`)
       return
     default:
-      navigate(txn.direction === 'credit' ? `/txn/${txn.id}` : '/review')
+      navigate(`/txn/${txn.id}`)
   }
 }
 

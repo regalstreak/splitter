@@ -5,12 +5,12 @@ import { groupTables, userTables } from '@splitter/schema'
 import * as Haptics from 'expo-haptics'
 import { router, useLocalSearchParams } from 'expo-router'
 import { Suspense, useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native'
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native'
 import Animated, { FadeOut } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { MemberPill } from '../../../features/rows.tsx'
-import { buildShares, getHints, markTxnSplit, rememberSplit, saveExpense } from '../../../lib/actions.ts'
+import { buildShares, deleteExpense, getHints, markTxnSplit, rememberSplit, saveExpense } from '../../../lib/actions.ts'
 import { startOfDay, shortDate } from '../../../lib/dates.ts'
 import { myGroups$ } from '../../../lib/hub.tsx'
 import { useMe } from '../../../lib/session.ts'
@@ -197,7 +197,7 @@ const ExpenseForm = ({ groupId, txn, expenseId }: { groupId: string; txn: TxnLik
     }
   }
 
-  const nameOf = (id: string) => (id === myMemberId ? 'You' : (members.find((m) => m.id === id)?.name ?? '?'))
+  const nameOf = (id: string) => (id === myMemberId ? 'You' : (allMembers.find((m) => m.id === id)?.name ?? '?'))
   const shareOf = (id: string) => preview.shares.find((s) => s.id === id)?.amount
 
   return (
@@ -328,6 +328,36 @@ const ExpenseForm = ({ groupId, txn, expenseId }: { groupId: string; txn: TxnLik
                 <Chip label="−1 day" onPress={() => setSpentAt(spentAt - 864e5)} />
               </View>
             </View>
+
+            {existing && myMemberId ? (
+              <View style={{ gap: 6, alignItems: 'center' }}>
+                <Text variant="caption" tone="tertiary" style={{ textAlign: 'center' }}>
+                  Added by {nameOf(existing.createdBy).replace(/^You$/, 'you')} · {shortDate(existing.createdAt)}
+                  {existing.updatedAt !== existing.createdAt ? ` · edited by ${nameOf(existing.updatedBy).replace(/^You$/, 'you')}` : ''}
+                </Text>
+                <Button
+                  testID="delete-expense"
+                  title="Delete expense"
+                  variant="danger"
+                  size="md"
+                  onPress={() =>
+                    Alert.alert('Delete this expense?', `${existing.description} · ${formatMoney(existing.amount, existing.currency)}`, [
+                      { text: 'Cancel', style: 'cancel' },
+                      {
+                        text: 'Delete',
+                        style: 'destructive',
+                        onPress: () => {
+                          deleteExpense(store, myMemberId, existing.id)
+                          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+                          toast('Expense deleted')
+                          router.back()
+                        },
+                      },
+                    ])
+                  }
+                />
+              </View>
+            ) : null}
           </Animated.View>
         ) : null}
       </ScrollView>

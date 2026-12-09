@@ -20,6 +20,7 @@ import { Avatar, Button, Divider, Empty, IconButton, SectionHeader, Segmented, T
 
 const expenses$ = queryDb(groupTables.expenses.where({ deletedAt: null }).orderBy('spentAt', 'desc'), { label: 'groupExpenses' })
 const splits$ = queryDb(groupTables.splits, { label: 'groupSplits' })
+const groupInfo$ = queryDb(groupTables.info.first(), { label: 'groupScreenInfo' })
 const settlements$ = queryDb(groupTables.settlements.where({ deletedAt: null }).orderBy('settledAt', 'desc'), { label: 'groupSettlements' })
 
 export default function GroupScreen() {
@@ -56,6 +57,7 @@ const GroupDetail = ({ id }: { id: string }) => {
   const expenses = store.useQuery(expenses$)
   const splits = store.useQuery(splits$)
   const settlements = store.useQuery(settlements$)
+  const groupCreator = store.useQuery(groupInfo$)?.createdBy
   const hide = usePrefs((s) => s.hideAmounts)
   const [tab, setTab] = useState<'expenses' | 'balances' | 'activity'>('expenses')
 
@@ -66,9 +68,10 @@ const GroupDetail = ({ id }: { id: string }) => {
   const lower = (s: string) => (s === 'You' ? 'you' : s)
 
   const byExpense = useMemo(() => {
-    const map = new Map<string, { payers: { memberId: string; amount: number }[]; myShare: number }>()
+    const map = new Map<string, { payers: { memberId: string; amount: number }[]; myShare: number; involved: boolean }>()
     for (const s of splits) {
-      const e = map.get(s.expenseId) ?? { payers: [], myShare: 0 }
+      const e = map.get(s.expenseId) ?? { payers: [], myShare: 0, involved: false }
+      if (s.memberId === me) e.involved = true
       if (s.role === 'payer') e.payers.push({ memberId: s.memberId, amount: s.amount })
       else if (s.memberId === me) e.myShare = s.amount
       map.set(s.expenseId, e)
@@ -95,7 +98,7 @@ const GroupDetail = ({ id }: { id: string }) => {
   if (!summary) return <Header title="" />
 
   const net = summary.myNet
-  const tone: KeyName = net > 0 ? 'lime' : net < 0 ? 'coral' : 'lilac'
+  const tone: KeyName = net > 0 ? 'violet' : net < 0 ? 'peach' : 'sky'
   const active = members.filter((m) => !m.removedAt)
   const owedBy = summary.debts.filter((d) => d.to === me).map((d) => nameOf(d.from))
   const oweTo = summary.debts.filter((d) => d.from === me).map((d) => nameOf(d.to))
@@ -105,7 +108,7 @@ const GroupDetail = ({ id }: { id: string }) => {
   return (
     <Screen
       tone={tone}
-      art="arcs"
+      art="aurora"
       artHeight={400}
       header={<Header title="" right={<IconButton icon="settings-outline" label="Group settings" testID="group-settings" onPress={() => router.push(`/group/${id}/settings`)} />} />}
     >
@@ -159,7 +162,7 @@ const GroupDetail = ({ id }: { id: string }) => {
 
       {tab === 'expenses' ? (
         feed.length === 0 ? (
-          <Empty title="No expenses yet" body="Add the first one, or split a card spend from your review queue." />
+          <Empty title="No expenses yet" body="Add the first one, or swipe a card spend on the Spend tab to split it here." />
         ) : (
           feed.map((it, i) => {
             if (it.kind === 'month')
@@ -195,7 +198,13 @@ const GroupDetail = ({ id }: { id: string }) => {
             const payerNames = (info?.payers ?? []).map((p) => nameOf(p.memberId)).join(', ')
             return (
               <Animated.View key={e.id} entering={rise(i)}>
-                <Tap testID={`expense-${e.description}`} onPress={() => router.push(`/expense/${id}/${e.id}`)} haptic="none" scaleTo={0.99} accessibilityLabel={e.description}>
+                <Tap
+                  testID={`expense-${e.description}`}
+                  // Straight into the editor when the server would accept a change (creator, anyone in it,
+                  // or the group creator); otherwise the read-only breakdown.
+                  onPress={() =>
+                    router.push(me && (e.createdBy === me || info?.involved || groupCreator === me) ? `/expense/new?groupId=${id}&expenseId=${e.id}` : `/expense/${id}/${e.id}`)
+                  } haptic="none" scaleTo={0.99} accessibilityLabel={e.description}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12 }}>
                     <DateBlock at={e.spentAt} />
                     <View style={{ flex: 1, gap: 2 }}>

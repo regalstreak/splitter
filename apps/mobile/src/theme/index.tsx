@@ -5,12 +5,12 @@ import { makePalette, type KeyName, type Palette } from './tokens.ts'
 
 export * from './tokens.ts'
 
-const ThemeContext = createContext<Palette>(makePalette('dark', 'lime'))
+const ThemeContext = createContext<Palette>(makePalette('dark', 'violet'))
 
-/** App-wide ground (dark / black). Default key is lime, Splitter's brand colour. */
+/** App-wide ground (dark / black). Default key is violet, Splitter's brand colour. */
 export const ThemeProvider = ({ children }: { children: ReactNode }) => {
   const ground = usePrefs((s) => s.theme)
-  const palette = useMemo(() => makePalette(ground, 'lime'), [ground])
+  const palette = useMemo(() => makePalette(ground, 'violet'), [ground])
   return <ThemeContext.Provider value={palette}>{children}</ThemeContext.Provider>
 }
 

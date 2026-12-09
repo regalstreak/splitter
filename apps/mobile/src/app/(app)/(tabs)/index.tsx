@@ -1,47 +1,52 @@
 import { Ionicons } from '@expo/vector-icons'
-import { categoryOf, formatMoney } from '@splitter/core'
 import { router } from 'expo-router'
 import { useMemo, useState } from 'react'
-import { RefreshControl, ScrollView, View } from 'react-native'
-import Animated, { LinearTransition } from 'react-native-reanimated'
+import { RefreshControl, View } from 'react-native'
+import Animated from 'react-native-reanimated'
 
-import { ActivityRow } from '../../../features/rows.tsx'
-import { pullInbox, reconcileRemovedGroups, setTxnStatus } from '../../../lib/actions.ts'
+import { DayHeader, FeedRow } from '../../../features/rows.tsx'
+import { pullInbox, reconcileRemovedGroups } from '../../../lib/actions.ts'
 import { useOnline } from '../../../lib/api.ts'
-import { monthKey, monthLabel, relative } from '../../../lib/dates.ts'
+import { monthKey, monthLabel, shiftMonth, startOfDay } from '../../../lib/dates.ts'
 import { useHub } from '../../../lib/hub.tsx'
 import { usePrefs } from '../../../lib/prefs.ts'
-import { needsReview, profile$, reviewTxns$, useBalanceTotals, useMonthSpend } from '../../../lib/spend.ts'
+import { profile$, useBalanceTotals, useFeed, useMonthSpend } from '../../../lib/spend.ts'
 import { useUserStore } from '../../../lib/stores.ts'
 import { fonts, radius, useTheme } from '../../../theme/index.tsx'
 import { Mark } from '../../../ui/art.tsx'
-import { Bars } from '../../../ui/charts.tsx'
 import { Money, Screen, toast } from '../../../ui/layout.tsx'
 import { fadeBody, rise } from '../../../ui/motion.ts'
-import { Avatar, Button, Divider, Empty, SectionHeader, Tap, Text, Tile } from '../../../ui/primitives.tsx'
+import { Avatar, Button, Empty, Tap, Text } from '../../../ui/primitives.tsx'
+
+const PAGE = 40
+
+/** Balance across groups, as a compact tile under the hero. */
+const BalanceTile = ({ label, amount, muted }: { label: string; amount: number; muted?: boolean }) => {
+  const t = useTheme()
+  return (
+    <Tap onPress={() => router.push('/groups')} haptic="none" scaleTo={0.97} accessibilityLabel={label} containerStyle={{ flex: 1 }} style={{ padding: 14, gap: 4, borderRadius: radius.lg, backgroundColor: t.surface }}>
+      <Text variant="caption" tone="secondary">
+        {label}
+      </Text>
+      <Money amount={amount} variant="subheading" tone={muted ? 'secondary' : amount > 0 ? 'accent' : 'primary'} />
+    </Tap>
+  )
+}
 
 export default function Home() {
   const t = useTheme()
   const userStore = useUserStore()
   const profile = userStore.useQuery(profile$)
-  const review = userStore.useQuery(reviewTxns$).filter(needsReview)
   const totals = useBalanceTotals()
   const month = monthKey(Date.now())
   const spend = useMonthSpend(month)
-  const groups = useHub((s) => s.groups)
+  const prev = useMonthSpend(shiftMonth(month, -1))
+  const feed = useFeed()
+  const groupCount = useHub((s) => Object.keys(s.groups).length)
   const online = useOnline((s) => s.online)
   const hide = usePrefs((s) => s.hideAmounts)
   const [refreshing, setRefreshing] = useState(false)
-
-  const activity = useMemo(
-    () =>
-      Object.values(groups)
-        .flatMap((g) => g.activity.map((a) => ({ a, g })))
-        .sort((x, y) => y.a.at - x.a.at)
-        .slice(0, 6),
-    [groups],
-  )
-  const groupCount = Object.keys(groups).length
+  const [limit, setLimit] = useState(PAGE)
 
   const refresh = async () => {
     setRefreshing(true)
@@ -56,24 +61,33 @@ export default function Home() {
     }
   }
 
-  const money = (n: number) => (hide ? '••••' : formatMoney(n))
-  const headline = totals.net === 0 ? 'You’re all square' : totals.net > 0 ? 'You’re owed' : 'You owe'
-  const body =
-    totals.owed && totals.owe
-      ? `${money(totals.owed)} coming back, ${money(totals.owe)} to pay`
-      : totals.owed
-        ? `Across ${groupCount} group${groupCount === 1 ? '' : 's'}. Nudge them.`
-        : totals.owe
-          ? `Across ${groupCount} group${groupCount === 1 ? '' : 's'}. Settle up over UPI.`
-          : groupCount
-            ? 'Nobody owes anybody. Enjoy it.'
-            : 'Start a group to split your first bill.'
+  // same number of days last month, so the comparison is fair mid-month
+  const body = useMemo(() => {
+    const day = new Date().getDate()
+    const prevSoFar = prev.byDay.slice(0, day).reduce((s, v) => s + v, 0)
+    if (!prevSoFar || !spend.total) return 'Only your share of group bills counts.'
+    const pct = Math.round(((spend.total - prevSoFar) / prevSoFar) * 100)
+    const prevName = monthLabel(shiftMonth(month, -1)).split(' ')[0]
+    return pct === 0 ? `Same as this point in ${prevName}` : `${Math.abs(pct)}% ${pct > 0 ? 'more' : 'less'} than this point in ${prevName}`
+  }, [spend.total, prev.byDay, month])
 
-  const today = new Date().getDate()
-  const top = spend.categories[0]
+  const rows = useMemo(() => {
+    const out: ({ kind: 'day'; at: number; key: string } | { kind: 'item'; item: (typeof feed)[number]; key: string })[] = []
+    let last = -1
+    for (const item of feed.slice(0, limit)) {
+      const d = startOfDay(item.at)
+      if (d !== last) out.push({ kind: 'day', at: d, key: `d${d}` })
+      last = d
+      out.push({ kind: 'item', item, key: item.key })
+    }
+    return out
+  }, [feed, limit])
+
+  const monthName = monthLabel(month).split(' ')[0]
+
   return (
-    <Screen tabBar art="arcs" artHeight={360} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor="#FFFFFF" />}>
-      {/* top bar: mark · status · privacy · you */}
+    <Screen tabBar art="aurora" artHeight={340} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor="#FFFFFF" />}>
+      {/* top bar */}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 44 }}>
         <Mark />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -85,6 +99,15 @@ export default function Home() {
               </Text>
             </View>
           ) : null}
+          <Tap
+            testID="search"
+            onPress={() => router.push('/transactions')}
+            haptic="select"
+            accessibilityLabel="Search transactions"
+            style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: t.scrim, alignItems: 'center', justifyContent: 'center' }}
+          >
+            <Ionicons name="search" size={19} color="#FFFFFF" />
+          </Tap>
           <Tap
             onPress={() => usePrefs.getState().set({ hideAmounts: !hide })}
             haptic="select"
@@ -99,15 +122,15 @@ export default function Home() {
         </View>
       </View>
 
-      {/* hero: headline, figure, one line of meaning */}
-      <Tap onPress={() => router.push('/groups')} scaleTo={0.99} haptic="none" accessibilityLabel="Balances" style={{ alignItems: 'center', paddingTop: 112, paddingBottom: 8 }}>
+      {/* hero: what this month cost you */}
+      <Tap onPress={() => router.push('/insights')} scaleTo={0.99} haptic="none" accessibilityLabel="Insights" style={{ alignItems: 'center', paddingTop: 76, paddingBottom: 4 }}>
         <Animated.View entering={rise(0, 48)}>
           <Text variant="title" tone="accent" style={{ textAlign: 'center' }}>
-            {headline}
+            Spent in {monthName}
           </Text>
         </Animated.View>
         <Animated.View entering={rise(1, 48)}>
-          <Money amount={Math.abs(totals.net)} variant="hero" tone="accent" count style={{ textAlign: 'center', marginTop: 4 }} />
+          <Money amount={spend.total} variant="hero" tone="accent" count style={{ textAlign: 'center', marginTop: 4 }} />
         </Animated.View>
         <Animated.View entering={fadeBody(800)}>
           <Text variant="body" tone="secondary" style={{ textAlign: 'center', marginTop: 6 }}>
@@ -116,99 +139,36 @@ export default function Home() {
         </Animated.View>
       </Tap>
 
-      {/* review queue */}
-      <SectionHeader title={review.length ? `To review · ${review.length}` : 'To review'} action={review.length ? 'See all' : undefined} onAction={() => router.push('/review')} />
-      {review.length === 0 ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 6 }}>
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text variant="bodyStrong">Nothing to split</Text>
-            <Text variant="caption" tone="secondary">
-              New card and UPI spends from your mail land here.
-            </Text>
-          </View>
-          <Button title="Mail" size="sm" variant="secondary" onPress={() => router.push('/mail')} />
-        </View>
-      ) : (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 10 }}>
-          {review.slice(0, 8).map((txn, i) => {
-            const cat = categoryOf(txn.category)
-            return (
-              <Animated.View key={txn.id} entering={rise(i, 16, 300)} layout={LinearTransition.duration(250)}>
-                <View style={{ width: 220, padding: 16, gap: 14, borderRadius: radius.lg, backgroundColor: t.surface }}>
-                  <Tap onPress={() => router.push(`/txn/${txn.id}`)} haptic="none" accessibilityLabel={txn.merchant}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                      <Tile label={txn.merchant} size={36} />
-                      <View style={{ flex: 1 }}>
-                        <Text variant="bodyStrong" numberOfLines={1}>
-                          {txn.merchant}
-                        </Text>
-                        <Text variant="caption" tone="secondary" numberOfLines={1}>
-                          {cat.label} · {relative(txn.occurredAt)}
-                        </Text>
-                      </View>
-                    </View>
-                    <Money amount={txn.amount} currency={txn.currency} variant="title" style={{ marginTop: 14 }} />
-                  </Tap>
-                  <View style={{ flexDirection: 'row', gap: 8 }}>
-                    <Button testID={`split-${txn.id}`} title="Split" size="sm" style={{ flex: 1 }} onPress={() => router.push(`/expense/new?txnId=${txn.id}`)} />
-                    <Button
-                      title="Mine"
-                      size="sm"
-                      variant="secondary"
-                      style={{ flex: 1 }}
-                      onPress={() => {
-                        setTxnStatus(userStore, txn.id, 'personal')
-                        toast(`${txn.merchant} marked personal`)
-                      }}
-                    />
-                  </View>
-                </View>
-              </Animated.View>
-            )
-          })}
-        </ScrollView>
-      )}
+      {/* balances */}
+      {groupCount > 0 ? (
+        <Animated.View entering={fadeBody(900)} style={{ flexDirection: 'row', gap: 10, marginTop: 28 }}>
+          {totals.owed === 0 && totals.owe === 0 ? (
+            <BalanceTile label={`All square across ${groupCount} group${groupCount === 1 ? '' : 's'}`} amount={0} muted />
+          ) : (
+            <>
+              <BalanceTile label="You’re owed" amount={totals.owed} muted={totals.owed === 0} />
+              <BalanceTile label="You owe" amount={totals.owe} muted={totals.owe === 0} />
+            </>
+          )}
+        </Animated.View>
+      ) : null}
 
-      {/* this month */}
-      <SectionHeader title={monthLabel(month).split(' ')[0] ?? 'This month'} action="Insights" onAction={() => router.push('/spend')} />
-      <Tap onPress={() => router.push('/spend')} haptic="none" scaleTo={0.99} accessibilityLabel="Monthly spend" style={{ gap: 18 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
-          <View>
-            <Money amount={spend.total} variant="stat" />
-            <Text variant="caption" tone="secondary">
-              your share, so far
-            </Text>
-          </View>
-          {top ? (
-            <View style={{ alignItems: 'flex-end' }}>
-              <Text variant="subheading" tone="accent">
-                {top.label}
-              </Text>
-              <Text variant="caption" tone="secondary">
-                {Math.round((top.amount / Math.max(1, spend.total)) * 100)}% of it
-              </Text>
-            </View>
-          ) : null}
-        </View>
-        <Bars values={spend.byDay} height={48} highlight={today - 1} />
-      </Tap>
-
-      {/* activity */}
-      <SectionHeader title="Lately" />
-      {activity.length === 0 ? (
+      {/* every transaction, newest first */}
+      {feed.length === 0 ? (
         <Empty
-          title="Start a group"
-          body="Flatmates, a trip, or just you and a friend. Splitter keeps the maths."
-          action={<Button title="New group" icon="add" size="md" onPress={() => router.push('/group/new')} />}
+          title="No spends yet"
+          body="Connect your mail and card and UPI spends show up here on their own. Or add one by hand."
+          action={
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <Button title="Connect mail" size="md" onPress={() => router.push('/mail')} />
+              <Button title="Add a spend" size="md" variant="secondary" onPress={() => router.push('/txn/new')} />
+            </View>
+          }
         />
       ) : (
-        <View>
-          {activity.map(({ a, g }, i) => (
-            <Animated.View key={`${g.id}:${a.id}`} entering={rise(i, 16, 400)}>
-              {i > 0 ? <Divider inset={50} /> : null}
-              <ActivityRow a={a} members={g.members} myMemberId={g.myMemberId} groupName={g.name} currency={g.currency} onPress={() => router.push(`/group/${g.id}`)} />
-            </Animated.View>
-          ))}
+        <View style={{ marginTop: 8 }}>
+          {rows.map((r) => (r.kind === 'day' ? <DayHeader key={r.key} at={r.at} /> : <FeedRow key={r.key} item={r.item} />))}
+          {feed.length > limit ? <Button title="Show older" variant="secondary" size="md" style={{ marginTop: 16 }} onPress={() => setLimit((l) => l + PAGE)} /> : null}
         </View>
       )}
     </Screen>

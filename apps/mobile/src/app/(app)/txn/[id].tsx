@@ -38,7 +38,7 @@ export default function TxnDetail() {
   const credit = txn.direction === 'credit'
 
   return (
-    <Screen header={<Header title="" />} art="arcs" artHeight={320}>
+    <Screen header={<Header title="" />} art="aurora" artHeight={320}>
       <Animated.View entering={rise(0, 48)} style={{ alignItems: 'center', gap: 4, marginTop: 56, marginBottom: 24 }}>
         <Text variant="eyebrow" tone="accent">
           {cat.label}
@@ -65,24 +65,24 @@ export default function TxnDetail() {
             title={`Split with ${group?.name ?? 'group'}`}
             subtitle={txn.myShare !== null ? 'Your share' : undefined}
             right={txn.myShare !== null ? <Money amount={txn.myShare} currency={txn.currency} variant="subheading" tone="accent" /> : undefined}
-            onPress={() => router.push(txn.expenseId ? `/expense/${txn.groupId}/${txn.expenseId}` : `/group/${txn.groupId}`)}
+            onPress={() => router.push(txn.expenseId ? `/expense/new?groupId=${txn.groupId}&expenseId=${txn.expenseId}` : `/group/${txn.groupId}`)}
           />
           <Divider />
         </View>
       ) : !credit ? (
         <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
           <Button testID="txn-split" title="Split" style={{ flex: 1 }} onPress={() => router.push(`/expense/new?txnId=${txn.id}`)} />
-          {txn.status === 'personal' ? (
-            <Button title="Undo personal" variant="secondary" style={{ flex: 1 }} onPress={() => setTxnStatus(userStore, txn.id, 'new')} />
+          {txn.status === 'ignored' ? (
+            <Button title="Count it" variant="secondary" style={{ flex: 1 }} onPress={() => setTxnStatus(userStore, txn.id, 'new')} />
           ) : (
             <Button
-              testID="txn-personal"
-              title="Personal"
+              testID="txn-ignore"
+              title="Don’t count it"
               variant="secondary"
               style={{ flex: 1 }}
               onPress={() => {
-                setTxnStatus(userStore, txn.id, 'personal')
-                toast('Marked personal')
+                setTxnStatus(userStore, txn.id, 'ignored')
+                toast('Left out of your spend')
               }}
             />
           )}

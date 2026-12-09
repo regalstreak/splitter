@@ -10,9 +10,9 @@ import { fonts, useTheme } from '../../../theme/index.tsx'
 import { Tap } from '../../../ui/primitives.tsx'
 
 const ICONS: Record<string, [keyof typeof Ionicons.glyphMap, keyof typeof Ionicons.glyphMap]> = {
-  index: ['home', 'home-outline'],
+  index: ['wallet', 'wallet-outline'],
   groups: ['people', 'people-outline'],
-  spend: ['pie-chart', 'pie-chart-outline'],
+  insights: ['pie-chart', 'pie-chart-outline'],
   me: ['person-circle', 'person-circle-outline'],
 }
 
@@ -82,9 +82,9 @@ export default function TabsLayout() {
   const t = useTheme()
   return (
     <Tabs tabBar={(props) => <TabBar {...props} />} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: t.bg }, animation: 'fade' }}>
-      <Tabs.Screen name="index" options={{ title: 'Home' }} />
+      <Tabs.Screen name="index" options={{ title: 'Spend' }} />
       <Tabs.Screen name="groups" options={{ title: 'Groups' }} />
-      <Tabs.Screen name="spend" options={{ title: 'Spend' }} />
+      <Tabs.Screen name="insights" options={{ title: 'Insights' }} />
       <Tabs.Screen name="me" options={{ title: 'You' }} />
     </Tabs>
   )

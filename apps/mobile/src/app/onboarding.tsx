@@ -14,9 +14,9 @@ import { fadeBody, rise } from '../ui/motion.ts'
 import { Button, Input, Text } from '../ui/primitives.tsx'
 
 const PAGES: { key: KeyName; title: string; body: string }[] = [
-  { key: 'lime', title: 'Card swiped? Split it from the notification.', body: 'One tap sends it to your flat. No typing.' },
-  { key: 'lilac', title: 'Your bank alerts become your spend log.', body: 'Connect Gmail or forward alerts. HDFC, Axis, ICICI, SBI and more.' },
-  { key: 'coral', title: 'Only your share counts.', body: 'Split a ₹3,000 dinner four ways and you spent ₹750. Budgets agree.' },
+  { key: 'violet', title: 'Card swiped? Split it from the notification.', body: 'One tap sends it to your flat. No typing.' },
+  { key: 'sky', title: 'Your bank alerts become your spend log.', body: 'Connect Gmail or forward alerts. HDFC, Axis, ICICI, SBI and more.' },
+  { key: 'peach', title: 'Only your share counts.', body: 'Split a ₹3,000 dinner four ways and you spent ₹750. Budgets agree.' },
 ]
 const PAGE_MS = 4200
 
@@ -73,8 +73,8 @@ const StoryPage = ({
   const cur = PAGES[page]!
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
-      <Field key={`top-${page}`} kind="arcs" height={300} />
-      <Field key={`bottom-${page}`} kind="arcs" height={260} style={{ top: undefined, bottom: 0, transform: [{ rotate: '180deg' }] }} />
+      <Field key={`top-${page}`} kind="aurora" height={300} />
+      <Field key={`bottom-${page}`} kind="aurora" height={260} style={{ top: undefined, bottom: 0, transform: [{ rotate: '180deg' }] }} />
       <View style={{ paddingTop: insets.top + 12, paddingHorizontal: 24, gap: 18 }}>
         <Timer index={page} count={PAGES.length} />
         <View style={{ alignItems: 'center' }}>

@@ -27,7 +27,7 @@ export default function Budgets() {
   }
 
   return (
-    <Screen tone="coral" header={<Header title="Monthly budgets" />}>
+    <Screen tone="peach" header={<Header title="Monthly budgets" />}>
       <Text variant="body" tone="secondary" style={{ marginBottom: 14 }}>
         Your share of group expenses counts too. Leave empty for no budget.
       </Text>

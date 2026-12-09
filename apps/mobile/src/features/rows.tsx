@@ -1,76 +1,89 @@
 import { Ionicons } from '@expo/vector-icons'
 import { categoryOf, formatMoney } from '@splitter/core'
-import type { GroupActivity, GroupMember, Txn } from '@splitter/schema'
+import type { GroupActivity, GroupMember } from '@splitter/schema'
 import { router } from 'expo-router'
 import { View } from 'react-native'
-import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable'
+import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable'
+import { useRef } from 'react'
 import * as Haptics from 'expo-haptics'
 
 import { dayLabel, relative, time } from '../lib/dates.ts'
 import { usePrefs } from '../lib/prefs.ts'
+import { canSplit, type FeedItem } from '../lib/spend.ts'
+import { GroupCover } from '../ui/art.tsx'
 import { fonts, radius, useTheme } from '../theme/index.tsx'
 import { Money } from '../ui/layout.tsx'
-import { Avatar, Badge, Tap, Text, Tile } from '../ui/primitives.tsx'
+import { Avatar, Tap, Text, Tile } from '../ui/primitives.tsx'
 
-const STATUS: Record<string, { label: string; tone: 'neutral' | 'positive' | 'negative' | 'accent' } | undefined> = {
-  new: { label: 'Review', tone: 'accent' },
-  split: { label: 'Split', tone: 'positive' },
-  ignored: { label: 'Ignored', tone: 'neutral' },
-  settlement: { label: 'Settle-up', tone: 'neutral' },
+/** Where a feed row goes when tapped: a bank transaction's detail, or straight into editing a group bill. */
+export const openFeedItem = (item: FeedItem) => {
+  if (item.share) router.push(`/expense/new?groupId=${item.share.groupId}&expenseId=${item.share.expenseId}`)
+  else if (item.txn) router.push(`/txn/${item.txn.id}`)
 }
 
-export const TxnRow = ({ txn, onSplit, onPersonal }: { txn: Txn; onSplit?: () => void; onPersonal?: () => void }) => {
+/**
+ * One line of money: what, where from, how much. Group bills show your share with the group and
+ * who paid underneath. Unsplit card / UPI spends can be swiped right to split.
+ */
+export const FeedRow = ({ item }: { item: FeedItem }) => {
   const t = useTheme()
-  const cat = categoryOf(txn.category)
-  const status = STATUS[txn.status]
-  const credit = txn.direction === 'credit'
+  const hidden = usePrefs((s) => s.hideAmounts)
+  const swipe = useRef<SwipeableMethods>(null)
+  const cat = categoryOf(item.category)
+  const money = (n: number) => (hidden ? '••••' : formatMoney(n, item.currency))
+  const txn = item.txn
+  const share = item.share
+  const caption = share
+    ? [share.groupName, share.payerNames.length ? `${share.payerNames.join(', ').replace(/^You\b/, 'you')} paid ${money(share.total)}` : null].filter(Boolean).join(' · ')
+    : [cat.label, txn?.accountLabel, txn ? time(txn.occurredAt) : null].filter(Boolean).join(' · ')
+  const note = share || txn?.status === 'split' ? 'your share' : txn?.status === 'settlement' ? 'settle-up' : !item.counts && !item.credit ? 'not counted' : null
   const row = (
-    <Tap testID={`txn-${txn.id}`} onPress={() => router.push(`/txn/${txn.id}`)} scaleTo={0.985} haptic="none" accessibilityRole="button" accessibilityLabel={`${txn.merchant} ${formatMoney(txn.amount, txn.currency)}`}>
+    <Tap testID={`feed-${item.title}`} onPress={() => openFeedItem(item)} scaleTo={0.985} haptic="none" accessibilityRole="button" accessibilityLabel={`${item.title} ${formatMoney(item.amount, item.currency)}`}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 11, backgroundColor: t.bg }}>
-        <Tile label={txn.merchant} />
+        <View>
+          <Tile label={item.title} />
+          {share ? (
+            <View style={{ position: 'absolute', right: -4, bottom: -4, borderRadius: 7, borderWidth: 2, borderColor: t.bg }}>
+              <GroupCover id={share.groupId} name={share.groupName} size={20} />
+            </View>
+          ) : null}
+        </View>
         <View style={{ flex: 1, gap: 3 }}>
           <Text variant="bodyStrong" numberOfLines={1}>
-            {txn.merchant}
+            {item.title}
           </Text>
           <Text variant="caption" tone="secondary" numberOfLines={1}>
-            {[cat.label, txn.accountLabel, time(txn.occurredAt)].filter(Boolean).join(' · ')}
+            {caption}
           </Text>
         </View>
-        <View style={{ alignItems: 'flex-end', gap: 4 }}>
-          <Money amount={txn.amount} currency={txn.currency} sign={credit} tone={credit ? 'accent' : 'primary'} />
-          {txn.status === 'split' && txn.myShare !== null ? (
-            <Text variant="caption" tone="accent">
-              your share {formatMoney(txn.myShare, txn.currency)}
+        <View style={{ alignItems: 'flex-end', gap: 2 }}>
+          <Money amount={item.amount} currency={item.currency} sign={item.credit} tone={item.credit ? 'accent' : 'primary'} />
+          {note ? (
+            <Text variant="caption" tone="tertiary">
+              {note}
             </Text>
-          ) : status ? (
-            <Badge label={status.label} tone={status.tone} />
           ) : null}
         </View>
       </View>
     </Tap>
   )
-  if (!onSplit && !onPersonal) return row
+  if (!txn || !canSplit(txn)) return row
   return (
     <ReanimatedSwipeable
+      ref={swipe}
       friction={1.6}
       overshootFriction={8}
       leftThreshold={70}
-      rightThreshold={70}
-      onSwipeableWillOpen={(dir) => {
+      onSwipeableWillOpen={() => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)
-        if (dir === 'left') onSplit?.()
-        else onPersonal?.()
+        router.push(`/expense/new?txnId=${txn.id}`)
+        setTimeout(() => swipe.current?.close(), 400)
       }}
       renderLeftActions={() => (
         <View style={{ flex: 1, backgroundColor: t.accent, borderRadius: radius.md, justifyContent: 'center', paddingLeft: 20 }}>
           <Text variant="subheading" tone="onAccent">
             Split
           </Text>
-        </View>
-      )}
-      renderRightActions={() => (
-        <View style={{ flex: 1, backgroundColor: t.surface2, borderRadius: radius.md, justifyContent: 'center', alignItems: 'flex-end', paddingRight: 20 }}>
-          <Text variant="subheading">Personal</Text>
         </View>
       )}
     >

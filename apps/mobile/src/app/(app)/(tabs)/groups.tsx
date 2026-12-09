@@ -17,7 +17,7 @@ export default function Groups() {
   const list = useMemo(() => Object.values(groups).sort((a, b) => b.lastActivityAt - a.lastActivityAt), [groups])
 
   return (
-    <Screen tabBar tone="lilac" art="corner" artHeight={260}>
+    <Screen tabBar tone="sky" art="corner" artHeight={260}>
       <PageTitle
         right={
           <>

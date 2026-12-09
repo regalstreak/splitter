@@ -181,7 +181,7 @@ export const markTxnSplit = (userStore: UserStore, txnId: string, groupId: strin
 
 /**
  * One-tap split: the transaction's full amount, paid by me, split equally between all active
- * members of the group. Used by the notification action and the review screen.
+ * members of the group. Used by the notification action.
  */
 export const splitTxnEqually = async (txn: Pick<Txn, 'id' | 'amount' | 'currency' | 'merchant' | 'category' | 'occurredAt'>, groupId: string) => {
   const userStore = await getUserStore()

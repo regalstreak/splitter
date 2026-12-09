@@ -21,6 +21,10 @@ export type MyShare = {
   spentAt: number
   share: number
   paid: number
+  /** whole bill */
+  total: number
+  /** member ids of whoever paid */
+  payers: string[]
   currency: string
   sourceTxnId: string | null
 }
@@ -77,7 +81,12 @@ const GroupWatcher = ({ groupId, cachedName, cachedEmoji, myMemberIdHint }: { gr
     const myShares: MyShare[] = []
     if (myMemberId) {
       const paid = new Map<string, number>()
-      for (const sp of splits) if (sp.role === 'payer' && sp.memberId === myMemberId) paid.set(sp.expenseId, sp.amount)
+      const payers = new Map<string, string[]>()
+      for (const sp of splits) {
+        if (sp.role !== 'payer') continue
+        if (sp.memberId === myMemberId) paid.set(sp.expenseId, sp.amount)
+        payers.set(sp.expenseId, [...(payers.get(sp.expenseId) ?? []), sp.memberId])
+      }
       for (const sp of splits) {
         if (sp.role !== 'share' || sp.memberId !== myMemberId) continue
         const e = live.get(sp.expenseId)
@@ -90,6 +99,8 @@ const GroupWatcher = ({ groupId, cachedName, cachedEmoji, myMemberIdHint }: { gr
           spentAt: e.spentAt,
           share: sp.amount,
           paid: paid.get(e.id) ?? 0,
+          total: e.amount,
+          payers: payers.get(e.id) ?? [],
           currency: e.currency,
           sourceTxnId: e.sourceTxnId,
         })

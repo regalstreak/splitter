@@ -17,20 +17,20 @@ one-tap **“Split with &lt;group&gt;”** action.
 | Split equally / exact amounts / % / shares, deterministic paise rounding | Category donut, daily bars, top merchants, month-over-month | Forwarding address (any mail provider) via Cloudflare Email Routing |
 | Balances, simplify debts, settle up via **UPI deep link** | Budgets per category with progress | Rule-based parsers for HDFC, Axis, ICICI, SBI/SBI Card, Kotak, IDFC, Niyo/SBM, Amex, OneCard… + optional Workers AI fallback |
 | Activity feed, edit history, multi-currency trips | Category rules (“always categorise X as Y”), search, filters, swipe actions | Push notification with action buttons: **Split with &lt;learned group&gt;**, **Split…**, **Personal** |
-| Works fully offline; syncs when back | Review inbox (swipe right = split, left = personal) | Merchant → group learning for the suggestion |
+| Works fully offline; syncs when back | One feed of every spend: bank, manual and your share of group bills (swipe right = split) | Merchant → group learning for the suggestion |
 
 ## Design
 
-Adapted from a frame-by-frame study of Spotify Wrapped
-([spotify-wrapped-design-language](https://github.com/Dhaiwat10/spotify-wrapped-design-language)), not copied:
+Started from a study of Spotify Wrapped's structure (one key colour, art at the edges, big type),
+then moved away from its look:
 
 - **One dark ground** (`#1C1C1C`, or black). Dark-only by design.
-- **One accent colour per screen**: lime (Home, adding, review), lilac (Groups, You), coral (Spend). A group
-  page takes lime when you're owed, coral when you owe, lilac when settled. Meaning comes from the
+- **One accent colour per screen**: violet (Spend, adding), sky (Groups, You), peach (Insights). A group
+  page takes violet when you're owed, peach when you owe, sky when settled. Meaning comes from the
   words ("you owe", "owes you"), not from a red/green pair.
 - **White belongs to the frame**: tab bar, add button, toasts and list rows.
-- **Colour lives in the art, at the edges**: rings drawn as radial gradients through an
-  eight-stop ramp, with grain, breathing slowly (`ui/art.tsx`). Group covers are small versions of the same art.
+- **Colour lives in the art, at the edges**: a soft aurora of overlapping colour blobs drifting on two
+  slow clocks, under grain (`ui/art.tsx`). Group covers are small versions of the same art.
 - **Type**: Archivo Expanded Black for headlines and numbers, Archivo Expanded Light for section
   labels, Figtree for body text. These are static instances generated from the variable fonts and live in `assets/fonts/`.
 - **Motion**: fade and rise once, 650 ms on `cubic-bezier(.3,.95,.85,1)`, 100 ms stagger. Hero numbers count up.
@@ -91,7 +91,7 @@ The app talks to `http://localhost:8791` on the iOS simulator and `10.0.2.2:8791
 emulator. For a phone on Wi‑Fi set `EXPO_PUBLIC_API_URL=http://<your-mac-ip>:8791`.
 
 **Try the full loop without Gmail**: *You → Developer → “Swiggy · HDFC card”* sends a realistic bank
-alert through the server parser → inbox → review queue (and a push when push is configured).
+alert through the server parser → inbox → your Spend feed (and a push when push is configured).
 
 ## Security model
 
