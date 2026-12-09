@@ -326,7 +326,16 @@ app.delete('/me', auth, async (c) => {
 
 // ---- groups -----------------------------------------------------------------------------------
 
-app.get('/groups', auth, async (c) => c.json({ groups: (await listUserGroups(c.env, c.get('userId'))).results }))
+app.get('/groups', auth, async (c) => {
+  const userId = c.get('userId')
+  // Groups this user was removed from (their member slot is marked removed and access is gone).
+  const removed = await c.env.DB.prepare(
+    'SELECT DISTINCT s.group_id AS id FROM group_member_slots s WHERE s.user_id = ? AND s.removed = 1 AND NOT EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = s.group_id AND m.user_id = s.user_id)',
+  )
+    .bind(userId)
+    .all<{ id: string }>()
+  return c.json({ groups: (await listUserGroups(c.env, userId)).results, removed: removed.results.map((r) => r.id) })
+})
 
 const memberGroup = async (c: Ctx) => {
   const groupId = c.req.param('id')!

@@ -41,11 +41,11 @@ Adapted from a frame-by-frame study of Spotify Wrapped
 
 ```
 ┌──────────── Phone (Expo) ────────────┐        ┌──────────────── Cloudflare Worker ────────────────┐
-│ LiveStore (expo-sqlite)              │  WS    │ /?storeId=…  → auth (JWT) + membership (D1)       │
+│ LiveStore (expo-sqlite)              │  WS    │ /?storeId=…  → session + membership (D1)          │
 │  ├ user-<id>   txns, budgets, rules  │◀──────▶│              → SyncBackendDO (event log, per store)│
 │  └ group-<id>  members, expenses,    │        │                 onPush: validates expense totals,  │
 │                settlements, activity │        │                 member claims, creator             │
-│ every read = local SQL, instant      │  HTTPS │ Hono API: signup / Google OAuth / invites / inbox │
+│ every read = local SQL, instant      │  HTTPS │ Hono API: sign-in / sessions / invites / inbox    │
 │ writes queue offline                 │◀──────▶│ Gmail: OAuth, history sync, Pub/Sub webhook, cron │
 │ push actions → one-tap split         │        │ email(): forwarded alerts → same parser pipeline  │
 └──────────────────────────────────────┘        │ ingest: parse → dedupe → D1 inbox → Expo push     │
@@ -78,7 +78,7 @@ Prereqs: Node 24, pnpm 10, Xcode (iOS) and/or Android SDK, CocoaPods.
 pnpm install
 
 # server (http://localhost:8791) — D1 + Durable Objects run locally in workerd
-cp apps/server/.dev.vars.example apps/server/.dev.vars   # then fill JWT_SECRET / TOKEN_ENC_KEY
+cp apps/server/.dev.vars.example apps/server/.dev.vars   # then fill AUTH_SECRET / TOKEN_ENC_KEY
 pnpm --filter @splitter/server db:migrate:local
 pnpm dev:server
 
@@ -93,18 +93,56 @@ emulator. For a phone on Wi‑Fi set `EXPO_PUBLIC_API_URL=http://<your-mac-ip>:8
 **Try the full loop without Gmail**: *You → Developer → “Swiggy · HDFC card”* sends a realistic bank
 alert through the server parser → inbox → review queue (and a push when push is configured).
 
+## Security model
+
+**Sign-in.** Only verified identities can sign in: **Sign in with Apple** (identity token checked
+against Apple's keys, audience and nonce), **Google** (browser OAuth; the app gets a one-time code
+that only it can redeem, because PKCE binds the code to a secret that never leaves the phone), or an
+**emailed 6-digit code** (stored as an HMAC, 10-minute expiry, 5 attempts, 30 s resend cooldown,
+rate limited per address and IP). The same verified email signs into the same account whichever
+method is used. Name-only accounts exist only on a local dev server (`DEV_MODE` in `.dev.vars`).
+
+**Sessions.** Random 256-bit bearer tokens, stored on the server only as SHA-256 hashes. Sliding
+60-day expiry, 1-year maximum. Every device is listed under *You → Account* and can be signed out on its
+own; *Sign out everywhere* revokes all of them. Tokens are only accepted in the `Authorization`
+header, never in URLs. Signing out also erases that account's offline databases from the phone.
+
+**Who can see what.** Personal data (transactions, budgets, profile) lives in a per-user store that
+only that user's sessions can open. Group data is readable only by group members. Membership is
+checked on connect, on every push and pull, and live connections are closed when someone leaves,
+is removed or deletes their account.
+
+**Who can change what.** The phone is not trusted. Every group event is authorised on the server
+(`apps/server/src/authz.ts`). You can only act as your own member. You can only claim an unclaimed
+placeholder, and only for yourself. You can only edit yourself, or placeholders you added, so nobody
+can swap a friend's UPI ID for their own. Only the group creator can remove members. Expenses can
+be changed by their creator, the people in them, or the group creator. Payments must involve the
+person recording them. Amounts must add up. Unknown events are rejected.
+
+**Invites.** 10-character codes (≈50 bits) that expire after 14 days, can be reset by the group
+creator, and are rate limited (20 attempts an hour per user).
+
+**Mail.** Forwarded bank alerts are only accepted if Cloudflare authenticated the sender
+(DMARC, or DKIM aligned with the From domain) and the sender is a known bank domain. Unknown
+forwarding addresses are dropped silently, so they can't be probed. Gmail Pub/Sub pushes must carry a
+Google-signed OIDC token for the configured service account. Gmail access is revoked at Google on
+disconnect and on account deletion, and refresh tokens are AES-GCM encrypted at rest. Notification
+payloads are only hints: the app re-reads the transaction from the server before acting on it.
+
+**Account deletion** (*You → Delete account*) revokes Gmail and erases the profile, identities,
+sessions, push tokens, inbox and mail connection, plus the user's private sync store. Expenses
+shared in groups stay with the other members.
+
+**Transport.** Release builds refuse non-https servers and disallow cleartext HTTP.
+
 ## Tests
 
 ```sh
-pnpm --filter @splitter/core test        # money, splits, balances, 25+ real-format bank alerts
-pnpm --filter @splitter/schema test      # materializers + ledger on a real in-memory LiveStore
-node --experimental-strip-types apps/server/test/sync-e2e.ts   # needs `pnpm dev:server` running
+pnpm -r test                     # core (money, splits, parsers), schema, server (authz, auth, crypto, mail auth)
+pnpm dev:server                  # then, against the running local server:
+node --experimental-strip-types apps/server/test/auth-e2e.ts   # sign-in, brute force, sessions, deletion, input limits
+node --experimental-strip-types apps/server/test/sync-e2e.ts   # offline sync, convergence, access control, tampered clients
 ```
-
-`sync-e2e.ts` runs two real LiveStore clients against the Worker: offline group creation →
-reconnect → invite/join → concurrent writes converge → authorisation (403/401) → server rejects
-invalid expenses → idempotent mail imports. `apps/server/test/second-user.ts <INVITE_CODE>` acts as
-another person for manual multi-device testing.
 
 ## Production setup
 
@@ -115,34 +153,41 @@ cd apps/server
 npx wrangler login
 npx wrangler d1 create splitter                 # put the id into wrangler.jsonc → database_id
 npx wrangler d1 migrations apply splitter --remote
-npx wrangler secret put JWT_SECRET              # openssl rand -hex 32
+npx wrangler secret put AUTH_SECRET             # openssl rand -hex 32
 npx wrangler secret put TOKEN_ENC_KEY           # openssl rand -base64 32
+npx wrangler secret put RESEND_API_KEY          # for emailed sign-in codes
 npx wrangler deploy
 ```
 
-Set `PUBLIC_URL` (and `DEV_MODE: "false"`) in `wrangler.jsonc` vars. Free plan is fine to start
-(~500 daily users with Gmail push; the 10 ms CPU limit is the first thing you'd hit → $5/mo plan).
+In `wrangler.jsonc` vars set `PUBLIC_URL` (must be https: the Worker refuses to serve otherwise),
+`EMAIL_FROM` (a sender on a domain verified in Resend) and `APPLE_AUDIENCES` (iOS bundle id).
+Never set `DEV_MODE` in production; it belongs only in the git-ignored `.dev.vars`.
 
-### 2. Gmail (optional — forwarding works without it)
+### 2. Google sign-in + Gmail (optional; email codes and forwarding work without it)
 
-1. Google Cloud project → enable **Gmail API** → OAuth consent screen (External). Publish it as
-   **In production** (unverified is fine for ≤100 users; *Testing* mode expires tokens every 7 days).
-2. Create an OAuth client of type **Web application**, redirect URI `${PUBLIC_URL}/auth/google/callback`.
-   Put the client id in `GOOGLE_CLIENT_ID` (vars) and `wrangler secret put GOOGLE_CLIENT_SECRET`.
-3. Real-time push (else the cron polls every 10 min): create a Pub/Sub topic, grant
-   `gmail-api-push@system.gserviceaccount.com` the *Pub/Sub Publisher* role, set
-   `GMAIL_PUBSUB_TOPIC=projects/<p>/topics/<t>`, `wrangler secret put PUBSUB_VERIFY_TOKEN`, and add a push
-   subscription to `${PUBLIC_URL}/gmail/push?token=<PUBSUB_VERIFY_TOKEN>`.
+1. Google Cloud project → enable the **Gmail API** → OAuth consent screen (External), published as
+   **In production**.
+2. Create an OAuth client of type **Web application** with redirect URI `${PUBLIC_URL}/auth/google/callback`.
+   Put the client id in `GOOGLE_CLIENT_ID` (vars) and run `wrangler secret put GOOGLE_CLIENT_SECRET`.
+3. Real-time Gmail (otherwise the cron polls every 10 min): create a Pub/Sub topic and grant
+   `gmail-api-push@system.gserviceaccount.com` *Pub/Sub Publisher*. Create a push subscription to
+   `${PUBLIC_URL}/gmail/push` with **authentication enabled** (a service account of your own, audience =
+   that URL). Set `GMAIL_PUBSUB_TOPIC`, `PUBSUB_AUDIENCE` and `PUBSUB_SERVICE_ACCOUNT`.
 
-`gmail.readonly` is a restricted scope: >100 users needs Google verification + a yearly CASA audit.
+`gmail.readonly` is a restricted scope: more than 100 users needs Google verification plus a yearly CASA audit.
 
-### 3. Forwarding address (any provider)
+### 3. Sign in with Apple
+
+Enable the *Sign in with Apple* capability for the bundle id in the Apple Developer portal. The
+app already declares it. App Store rules require it when Google sign-in is offered.
+
+### 4. Forwarding address (any provider)
 
 Cloudflare dashboard → your domain → **Email Routing** → catch-all → *Send to Worker* `splitter-server`.
 Set `INBOUND_EMAIL_DOMAIN`. Users forward bank alerts to `t_<token>@<domain>` (shown in the app); the
 Gmail forwarding confirmation code is captured and displayed in the app.
 
-### 4. Push notifications + builds
+### 5. Push notifications + builds
 
 ```sh
 cd apps/mobile
@@ -151,7 +196,7 @@ npx eas-cli build -p ios --profile preview     # set EXPO_PUBLIC_API_URL in eas.
 npx eas-cli build -p android --profile preview
 ```
 
-### 5. Optional: Workers AI fallback
+### 6. Optional: Workers AI fallback
 
 Uncomment `"ai": { "binding": "AI" }` in `wrangler.jsonc` to parse unknown alert formats with
 Llama 3.3 (free tier: 10k neurons/day). Known banks never hit the LLM.

@@ -9,11 +9,12 @@ import { Alert, View } from 'react-native'
 import Animated from 'react-native-reanimated'
 
 import { pullInbox } from '../../../lib/actions.ts'
-import { api } from '../../../lib/api.ts'
+import { api, type SessionRow } from '../../../lib/api.ts'
 import { API_URL } from '../../../lib/config.ts'
 import { registerForPush } from '../../../lib/notifications.ts'
 import { usePrefs } from '../../../lib/prefs.ts'
-import { useSession } from '../../../lib/session.ts'
+import { deleteAccount, signOut } from '../../../lib/auth.ts'
+import { relative } from '../../../lib/dates.ts'
 import { profile$ } from '../../../lib/spend.ts'
 import { useUserStore } from '../../../lib/stores.ts'
 import { useTheme } from '../../../theme/index.tsx'
@@ -47,7 +48,8 @@ export default function Me() {
   const userStore = useUserStore()
   const profile = userStore.useQuery(profile$)
   const prefs = usePrefs()
-  const signOut = useSession((s) => s.signOut)
+  const [sessions, setSessions] = useState<SessionRow[]>([])
+  const [identities, setIdentities] = useState<{ provider: string; email: string | null }[]>([])
   const [vpa, setVpa] = useState(profile?.upiVpa ?? '')
   const [name, setName] = useState(profile?.name ?? '')
   const [dev, setDev] = useState(false)
@@ -58,7 +60,17 @@ export default function Me() {
     setName(profile?.name ?? '')
   }, [profile?.upiVpa, profile?.name])
 
+  const loadSessions = () =>
+    api
+      .sessions()
+      .then((r) => setSessions(r.sessions))
+      .catch(() => {})
   useEffect(() => {
+    loadSessions()
+    api
+      .me()
+      .then((r) => setIdentities(r.identities ?? []))
+      .catch(() => {})
     api.health().then((h) => setDev(h.dev)).catch(() => {})
     Notifications.getPermissionsAsync().then((p) => setNotif(p.status))
   }, [])
@@ -167,7 +179,7 @@ export default function Me() {
         </View>
       </View>
 
-      {dev ? (
+      {dev && __DEV__ ? (
         <>
           <SectionHeader title="Developer" />
           <View style={{ gap: 10 }}>
@@ -184,15 +196,82 @@ export default function Me() {
         </>
       ) : null}
 
-      <View style={{ marginTop: 28 }}>
+      <SectionHeader title="Account" />
+      {identities.length ? (
+        <Text variant="caption" tone="secondary" style={{ marginBottom: 6 }}>
+          Signed in with {identities.map((i) => (i.provider === 'email' ? i.email : `${i.provider[0]!.toUpperCase()}${i.provider.slice(1)}${i.email ? ` (${i.email})` : ''}`)).join(', ')}
+        </Text>
+      ) : null}
+      <View>
+        {sessions.map((sess, i) => (
+          <View key={sess.id}>
+            {i > 0 ? <Divider inset={54} /> : null}
+            <Row
+              left={<Tile icon={sess.platform === 'ios' ? 'phone-portrait' : sess.platform === 'android' ? 'phone-portrait-outline' : 'desktop-outline'} size={40} />}
+              title={sess.deviceName ?? 'Unknown device'}
+              subtitle={sess.current ? 'This device' : `Last active ${relative(sess.lastUsedAt)}`}
+              right={
+                sess.current ? null : (
+                  <Button
+                    title="Sign out"
+                    size="sm"
+                    variant="secondary"
+                    onPress={async () => {
+                      await api.revokeSession(sess.id).catch((e) => toast((e as Error).message, 'alert-circle'))
+                      loadSessions()
+                    }}
+                  />
+                )
+              }
+            />
+          </View>
+        ))}
+      </View>
+
+      <View style={{ marginTop: 20, gap: 10 }}>
         <Button
+          testID="sign-out"
           title="Sign out"
-          variant="danger"
+          variant="secondary"
           onPress={() =>
-            Alert.alert('Sign out?', 'Your data stays synced to your account.', [
+            Alert.alert('Sign out?', 'Your data stays in your account. This phone’s offline copy is erased.', [
               { text: 'Cancel', style: 'cancel' },
               { text: 'Sign out', style: 'destructive', onPress: () => signOut() },
             ])
+          }
+        />
+        {sessions.length > 1 ? (
+          <Button
+            title="Sign out everywhere"
+            variant="secondary"
+            onPress={() =>
+              Alert.alert('Sign out of every device?', 'Including this one.', [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Sign out everywhere', style: 'destructive', onPress: () => signOut({ everywhere: true }) },
+              ])
+            }
+          />
+        ) : null}
+        <Button
+          testID="delete-account"
+          title="Delete account"
+          variant="danger"
+          onPress={() =>
+            Alert.alert(
+              'Delete your account?',
+              'This permanently deletes your profile, personal transactions, budgets and mail connection, and disconnects Gmail. Expenses you shared in groups stay visible to the other members. This cannot be undone.',
+              [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                  text: 'Delete forever',
+                  style: 'destructive',
+                  onPress: () =>
+                    deleteAccount()
+                      .then(() => toast('Account deleted'))
+                      .catch((e) => toast((e as Error).message, 'alert-circle')),
+                },
+              ],
+            )
           }
         />
       </View>

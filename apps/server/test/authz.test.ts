@@ -88,6 +88,16 @@ describe('group authorisation', () => {
     expect(push(s, 'uC', { name: 'v1.MemberClaimed', args: { memberId: 'mC', userId: 'uC', name: 'Carol', upiVpa: null, at: NOW } }).ops[0]).toMatchObject({ type: 'claim', memberId: 'mC' })
   })
 
+  it('lets a newly joined user add exactly one member for themselves', () => {
+    const s = created()
+    const join = (memberId: string, user = 'uD') => ({ name: 'v1.MemberAdded', args: { memberId, name: 'Dee', userId: user, upiVpa: null, actor: memberId, at: NOW } })
+    const { state } = push(s, 'uD', join('mD'))
+    expect(state.slots.get('mD')?.userId).toBe('uD')
+    push(state, 'uD', join('mD')) // replay is fine
+    rejects(state, 'uD', join('mD2'), /already have a member/)
+    rejects(s, 'uB', join('mB2', 'uB'), /already have a member/)
+  })
+
   it('never lets members be added with a real user id', () => {
     rejects(created(), 'uA', { name: 'v1.MemberAdded', args: { memberId: 'mD', name: 'D', userId: 'uD', upiVpa: null, actor: 'mA', at: NOW } }, /placeholders/)
   })

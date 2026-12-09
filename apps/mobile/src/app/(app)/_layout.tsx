@@ -5,12 +5,13 @@ import { Stack } from 'expo-router'
 import { Suspense, useEffect, useState, type ReactNode } from 'react'
 import { ActivityIndicator, AppState, View } from 'react-native'
 
-import { syncHintsWithGroups } from '../../lib/actions.ts'
+import { reconcileRemovedGroups, syncHintsWithGroups } from '../../lib/actions.ts'
 import { api, useOnline } from '../../lib/api.ts'
 import { GroupsHub, myGroups$, useHub } from '../../lib/hub.tsx'
 import { registerCategories, registerForPush, useNotificationRouting } from '../../lib/notifications.ts'
 import { usePrefs } from '../../lib/prefs.ts'
-import { useMe, useSession } from '../../lib/session.ts'
+import { signOut } from '../../lib/auth.ts'
+import { useMe } from '../../lib/session.ts'
 import { useUserStore } from '../../lib/stores.ts'
 import { useTheme } from '../../theme/index.tsx'
 import { Mark } from '../../ui/art.tsx'
@@ -60,6 +61,11 @@ const SignedIn = ({ children }: { children: ReactNode }) => {
 
   useNotificationRouting()
 
+  // Groups we were removed from elsewhere disappear here too.
+  useEffect(() => {
+    reconcileRemovedGroups().catch(() => {})
+  }, [])
+
   // Offline pill: follow the sync connection of the user store (works without any API calls).
   useEffect(() => {
     const fiber = Effect.runFork(
@@ -106,7 +112,7 @@ const LockGate = ({ children }: { children: ReactNode }) => {
         Splitter is locked
       </Text>
       <Button title="Unlock" onPress={unlock} />
-      <Button title="Sign out" variant="ghost" onPress={() => useSession.getState().signOut()} />
+      <Button title="Sign out" variant="ghost" onPress={() => signOut()} />
     </View>
   )
 }

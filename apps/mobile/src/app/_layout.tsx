@@ -11,12 +11,15 @@ import { useEffect, useMemo } from 'react'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 
+import { completePendingWipes } from '../lib/auth.ts'
 import { useSession } from '../lib/session.ts'
-import { storeRegistry } from '../lib/stores.ts'
+import { useRegistry } from '../lib/stores.ts'
 import { ThemeProvider, useTheme } from '../theme/index.tsx'
 import { ToastHost } from '../ui/layout.tsx'
 
 SplashScreen.preventAutoHideAsync().catch(() => {})
+// Erase offline data of accounts that signed out while their databases were still open.
+completePendingWipes()
 
 const FONTS = {
   SplitterDisplayBlack: require('../../assets/fonts/Display-Black.ttf'),
@@ -31,6 +34,7 @@ const FONTS = {
 const Root = () => {
   const t = useTheme()
   const { ready: sessionReady, session, load } = useSession()
+  const { registry, generation } = useRegistry()
   const [fontsLoaded, fontError] = useFonts(FONTS)
   const ready = sessionReady && (fontsLoaded || Boolean(fontError))
 
@@ -56,7 +60,7 @@ const Root = () => {
   return (
     <NavThemeProvider value={navTheme}>
       <StatusBar style="light" />
-      <StoreRegistryProvider storeRegistry={storeRegistry}>
+      <StoreRegistryProvider key={generation} storeRegistry={registry}>
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg } }}>
           <Stack.Protected guard={!session}>
             <Stack.Screen name="onboarding" options={{ animation: 'fade' }} />

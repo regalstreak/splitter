@@ -199,6 +199,14 @@ const main = async () => {
     () => neilGroup.query(groupTables.members.where({ id: 'm_fake' })).length === 0,
   )
 
+  {
+    const st = await open(groupSchema, gStore, stranger.token, tmp(), WS, 'mallorylegit')
+    await waitFor('Mallory caught up', () => st.query(groupTables.expenses).length >= 2)
+    st.commit(groupEvents.memberAdded({ memberId: 'm_mallory', name: 'Mallory', userId: stranger.user.id, upiVpa: null, actor: 'm_mallory', at: Date.now() }))
+    await waitFor('…but can join as a new member of her own', () => neilGroup.query(groupTables.members.where({ id: 'm_mallory' })).length === 1)
+    await st.shutdownPromise().catch(() => {})
+  }
+
   console.log('7. User store: inbox → TxnImported is idempotent across devices')
   await api(neil.token, '/dev/ingest', {
     method: 'POST',

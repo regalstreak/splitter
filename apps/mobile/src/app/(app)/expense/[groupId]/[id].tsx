@@ -30,6 +30,7 @@ const ExpenseDetail = ({ groupId, id }: { groupId: string; id: string }) => {
   const summary = useGroupSummary(groupId)
   const expense = store.useQuery(useMemo(() => queryDb(groupTables.expenses.where({ id }).first()), [id]))
   const splits = store.useQuery(useMemo(() => queryDb(groupTables.splits.where({ expenseId: id })), [id]))
+  const info = store.useQuery(useMemo(() => queryDb(groupTables.info.first(), { label: 'expenseGroupInfo' }), []))
   const me = summary?.myMemberId
   const members = summary?.members ?? []
   const nameOf = (mid: string) => (mid === me ? 'You' : (members.find((m) => m.id === mid)?.name ?? 'Someone'))
@@ -39,13 +40,16 @@ const ExpenseDetail = ({ groupId, id }: { groupId: string; id: string }) => {
   const payers = splits.filter((s) => s.role === 'payer')
   const shares = splits.filter((s) => s.role === 'share').sort((a, b) => b.amount - a.amount)
   const deleted = expense.deletedAt !== null
+  // Same rule the server enforces: the creator, anyone in the expense, or the group creator.
+  const groupCreator = info?.createdBy
+  const canChange = Boolean(me) && (expense.createdBy === me || splits.some((x) => x.memberId === me) || groupCreator === me)
 
   return (
     <Screen
       header={
         <Header
           title=""
-          right={!deleted ? <Button title="Edit" size="sm" variant="secondary" onPress={() => router.push(`/expense/new?groupId=${groupId}&expenseId=${id}`)} /> : undefined}
+          right={!deleted && canChange ? <Button title="Edit" size="sm" variant="secondary" onPress={() => router.push(`/expense/new?groupId=${groupId}&expenseId=${id}`)} /> : undefined}
         />
       }
       art="arcs"
@@ -113,7 +117,7 @@ const ExpenseDetail = ({ groupId, id }: { groupId: string; id: string }) => {
         </Text>
       ) : null}
 
-      {!deleted && me ? (
+      {!deleted && canChange && me ? (
         <View style={{ marginTop: 28 }}>
           <Button
             title="Delete expense"

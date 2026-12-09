@@ -13,10 +13,18 @@
       "bundleIdentifier": "com.regalstreak.splitter",
       "supportsTablet": false,
       "infoPlist": {
-        "LSApplicationQueriesSchemes": ["upi", "gpay", "tez", "phonepe", "paytmmp", "bhim"],
+        "LSApplicationQueriesSchemes": [
+          "upi",
+          "gpay",
+          "tez",
+          "phonepe",
+          "paytmmp",
+          "bhim"
+        ],
         "ITSAppUsesNonExemptEncryption": false,
         "NSFaceIDUsageDescription": "Unlock Splitter with Face ID"
-      }
+      },
+      "usesAppleSignIn": true
     },
     "android": {
       "package": "com.regalstreak.splitter",
@@ -29,19 +37,33 @@
     },
     "plugins": [
       "expo-router",
-      ["expo-notifications", { "color": "#C9F56C" }],
-      ["expo-build-properties", { "android": { "usesCleartextTraffic": true } }],
+      [
+        "expo-notifications",
+        {
+          "color": "#C9F56C"
+        }
+      ],
       [
         "expo-splash-screen",
-        { "image": "./assets/splash-icon.png", "imageWidth": 120, "resizeMode": "contain", "backgroundColor": "#1C1C1C" }
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 120,
+          "resizeMode": "contain",
+          "backgroundColor": "#1C1C1C"
+        }
       ],
       "expo-sqlite",
       "expo-secure-store",
       "expo-web-browser",
       "expo-font",
-      "expo-local-authentication"
+      "expo-local-authentication",
+      "expo-apple-authentication"
     ],
-    "experiments": { "typedRoutes": false },
-    "extra": { "eas": {} }
+    "experiments": {
+      "typedRoutes": false
+    },
+    "extra": {
+      "eas": {}
+    }
   }
 }

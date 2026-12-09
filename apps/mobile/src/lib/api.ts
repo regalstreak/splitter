@@ -16,6 +16,12 @@ export class ApiError extends Error {
   }
 }
 
+/** Called when the server says our session is no longer valid (revoked, expired, account deleted). */
+let onUnauthorized: (() => void) | null = null
+export const setUnauthorizedHandler = (fn: () => void) => {
+  onUnauthorized = fn
+}
+
 export const request = async <T>(path: string, init: RequestInit & { auth?: boolean } = {}): Promise<T> => {
   const token = useSession.getState().session?.token
   const headers: Record<string, string> = { 'content-type': 'application/json', ...(init.headers as Record<string, string>) }
@@ -32,7 +38,13 @@ export const request = async <T>(path: string, init: RequestInit & { auth?: bool
   }
   useOnline.setState({ online: true, lastOk: Date.now() })
   const text = await res.text()
-  const json = text ? JSON.parse(text) : {}
+  let json: unknown = {}
+  try {
+    json = text ? JSON.parse(text) : {}
+  } catch {
+    json = {}
+  }
+  if (res.status === 401 && init.auth !== false && token) onUnauthorized?.()
   if (!res.ok) throw new ApiError((json as { error?: string }).error ?? `Request failed (${res.status})`, res.status)
   return json as T
 }
@@ -62,19 +74,48 @@ export type MailStatus = {
   forwarding: { address: string; confirmation: { code: string; link: string | null; received_at: number } | null }
 }
 
+export type AuthMethods = { email: boolean; google: boolean; apple: boolean; devSignup: boolean }
+export type Device = { name: string; platform: string }
+export type SignInResult = { token: string; user: PublicUser; isNew: boolean }
+export type SessionRow = { id: string; deviceName: string | null; platform: string | null; createdAt: number; lastUsedAt: number; current: boolean }
+
+const post = <T>(path: string, body: unknown, auth = true) => request<T>(path, { method: 'POST', body: JSON.stringify(body), auth })
+
 export const api = {
-  health: () => request<{ ok: boolean; dev: boolean; googleConfigured: boolean }>('/', { auth: false }),
-  signup: (body: { name: string; upiVpa?: string; email?: string }) =>
-    request<{ token: string; user: PublicUser }>('/auth/signup', { method: 'POST', body: JSON.stringify(body), auth: false }),
-  me: () => request<{ user: PublicUser; googleConfigured: boolean; dev: boolean }>('/me'),
+  health: () => request<{ ok: boolean; dev: boolean; googleConfigured: boolean; auth?: AuthMethods }>('/', { auth: false }),
+
+  // sign-in
+  emailStart: (email: string) => post<{ ok: true; devCode?: string }>('/auth/email/start', { email }, false),
+  emailVerify: (email: string, code: string, device: Device) => post<SignInResult>('/auth/email/verify', { email, code, device }, false),
+  apple: (identityToken: string, nonce: string, name: string | null, device: Device) => post<SignInResult>('/auth/apple', { identityToken, nonce, name, device }, false),
+  exchange: (code: string, codeVerifier: string, device: Device) => post<SignInResult>('/auth/exchange', { code, codeVerifier, device }, false),
+  /** Local development servers only. */
+  devSignup: (body: { name: string }) => post<SignInResult>('/auth/signup', body, false),
+
+  // sessions + account
+  sessions: () => request<{ sessions: SessionRow[] }>('/auth/sessions'),
+  revokeSession: (id: string) => request(`/auth/sessions/${id}`, { method: 'DELETE' }),
+  logout: () => post('/auth/logout', {}),
+  logoutAll: () => post('/auth/logout-all', {}),
+  deleteAccount: () => request('/me', { method: 'DELETE', body: JSON.stringify({ confirm: 'DELETE' }) }),
+
+  me: () => request<{ user: PublicUser; identities: { provider: string; email: string | null }[]; googleConfigured: boolean; dev: boolean }>('/me'),
   updateMe: (body: { name?: string; upiVpa?: string | null; notifyMinAmount?: number }) => request('/me', { method: 'PATCH', body: JSON.stringify(body) }),
+  /** Profile setup right after sign-in, before the session is stored. */
+  updateMeAs: (token: string, body: { name?: string; upiVpa?: string | null }) =>
+    request('/me', { method: 'PATCH', body: JSON.stringify(body), auth: false, headers: { authorization: `Bearer ${token}` } }),
   pushToken: (token: string, platform: string) => request('/me/push-token', { method: 'PUT', body: JSON.stringify({ token, platform }) }),
   hints: (hints: SplitHints) => request('/me/hints', { method: 'PUT', body: JSON.stringify(hints) }),
   invite: (groupId: string, name?: string) =>
     request<{ code: string; url: string; appUrl: string }>(`/groups/${groupId}/invite${name ? `?name=${encodeURIComponent(name)}` : ''}`),
   join: (code: string) => request<{ groupId: string; name: string | null }>('/groups/join', { method: 'POST', body: JSON.stringify({ code }) }),
   leave: (groupId: string) => request(`/groups/${groupId}/membership`, { method: 'DELETE' }),
+  groups: () => request<{ groups: { id: string; name: string | null }[]; removed: string[] }>('/groups'),
   inbox: () => request<{ items: InboxTxn[] }>('/inbox'),
+  inboxItem: (id: string) => request<{ txn: InboxTxn }>(`/inbox/${encodeURIComponent(id)}`),
+  rotateInvite: (groupId: string) => post<{ code: string; url: string; appUrl: string }>(`/groups/${groupId}/invite/rotate`, {}),
+  gmailLink: (codeChallenge: string) => post<{ url: string }>('/mail/gmail/link', { codeChallenge }),
+  gmailComplete: (code: string, codeVerifier: string) => post<{ ok: true; email: string }>('/mail/gmail/complete', { code, codeVerifier }),
   ack: (ids: string[]) => request('/inbox/ack', { method: 'POST', body: JSON.stringify({ ids }) }),
   mail: () => request<MailStatus>('/mail'),
   mailSync: () => request<{ imported: number }>('/mail/sync', { method: 'POST' }),

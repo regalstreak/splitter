@@ -152,11 +152,21 @@ export const authorizeGroupPush = (initial: GroupState, batch: readonly Ev[], us
         break
       }
       case 'v1.MemberAdded': {
-        const m = asActor(a)
         const memberId = str(a.memberId, 'memberId', 64)
         str(a.name, 'name', 60)
         vpa(a.upiVpa)
         time(a.at, now)
+        // Joining as a new member (after redeeming an invite): one slot, for yourself only.
+        if (a.userId === userId) {
+          if (a.actor !== memberId) fail('Events must be authored by your own member')
+          const existing = s.slots.get(memberId)
+          if (existing?.userId === userId) break // replay
+          if (existing) fail('Member already exists')
+          if (mySlot()) fail('You already have a member in this group')
+          putSlot({ memberId, userId, addedBy: memberId, removed: false })
+          break
+        }
+        const m = asActor(a)
         if (a.userId !== null && a.userId !== undefined) fail('Members are added as placeholders; people join with an invite')
         const existing = s.slots.get(memberId)
         if (existing && !(existing.addedBy === m && existing.userId === null)) fail('Member already exists')

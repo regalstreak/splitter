@@ -1,14 +1,12 @@
 import { Ionicons } from '@expo/vector-icons'
 import * as Clipboard from 'expo-clipboard'
-import * as WebBrowser from 'expo-web-browser'
 import { useCallback, useEffect, useState } from 'react'
 import { ActivityIndicator, Alert, View } from 'react-native'
 
 import { pullInbox } from '../../lib/actions.ts'
 import { api, type MailStatus } from '../../lib/api.ts'
-import { API_URL, APP_SCHEME } from '../../lib/config.ts'
+import { connectGmail as connectGmailFlow } from '../../lib/auth.ts'
 import { relative } from '../../lib/dates.ts'
-import { useSession } from '../../lib/session.ts'
 import { radius, useTheme } from '../../theme/index.tsx'
 import { Header, Screen, toast } from '../../ui/layout.tsx'
 import { Badge, Button, Card, SectionHeader, Tap, Text, Tile } from '../../ui/primitives.tsx'
@@ -21,7 +19,6 @@ const STEPS = [
 
 export default function Mail() {
   const t = useTheme()
-  const token = useSession((s) => s.session?.token)
   const [status, setStatus] = useState<MailStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [syncing, setSyncing] = useState(false)
@@ -38,15 +35,14 @@ export default function Mail() {
   useEffect(load, [load])
 
   const connectGmail = async () => {
-    const redirect = `${APP_SCHEME}://mail`
-    const result = await WebBrowser.openAuthSessionAsync(`${API_URL}/auth/google/start?mode=gmail&token=${encodeURIComponent(token ?? '')}&redirect=${encodeURIComponent(redirect)}`, redirect)
-    if (result.type === 'success') {
-      const url = new URL(result.url)
-      if (url.searchParams.get('error')) toast(`Gmail: ${url.searchParams.get('error')}`, 'alert-circle')
-      else {
-        toast(`Connected ${url.searchParams.get('email') ?? 'Gmail'} · importing last 30 days`)
+    try {
+      const email = await connectGmailFlow()
+      if (email) {
+        toast(`Connected ${email}. Importing the last 30 days.`)
         setTimeout(() => pullInbox().catch(() => {}), 4000)
       }
+    } catch (e) {
+      toast((e as Error).message, 'alert-circle')
     }
     load()
   }

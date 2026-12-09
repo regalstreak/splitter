@@ -16,3 +16,11 @@ const devHost = () => {
 export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? `http://${devHost()}:8791`).replace(/\/$/, '')
 export const SYNC_URL = API_URL.replace(/^http/, 'ws')
 export const APP_SCHEME = 'splitter'
+
+/**
+ * Release builds only talk to the server over TLS (bearer tokens, sync and money data travel on
+ * this connection). Dev builds may use http on the LAN / emulator.
+ */
+if (!__DEV__ && !API_URL.startsWith('https://')) {
+  throw new Error(`Refusing to start: release builds need an https API (got ${API_URL}). Set EXPO_PUBLIC_API_URL.`)
+}

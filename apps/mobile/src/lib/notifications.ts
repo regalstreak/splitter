@@ -10,6 +10,8 @@ import { toast } from '../ui/layout.tsx'
 import { importTxn, pullInbox, setTxnStatus, splitTxnEqually } from './actions.ts'
 import { api, type InboxTxn } from './api.ts'
 import { usePrefs } from './prefs.ts'
+import { userTables } from '@splitter/schema'
+
 import { getUserStore } from './stores.ts'
 
 Notifications.setNotificationHandler({
@@ -85,14 +87,35 @@ const navigate = (href: string) => {
 
 type TxnPayload = { type: 'txn'; txn: InboxTxn; suggestion?: { groupId: string; groupName: string } | null }
 
+/**
+ * Notification payloads are a hint, never the source of truth: the transaction is re-read from
+ * the server (or the already-synced local copy) before anything is changed. If neither is
+ * available, nothing is written and the user lands on the review screen instead.
+ */
+const authoritativeTxn = async (hint: InboxTxn): Promise<InboxTxn | null> => {
+  if (typeof hint?.id !== 'string' || !/^mail_[a-f0-9]{24}$/.test(hint.id)) return null
+  try {
+    return (await api.inboxItem(hint.id)).txn
+  } catch {
+    const userStore = await getUserStore()
+    const local = userStore.query(userTables.transactions.where({ id: hint.id }).first())
+    return local ? ({ ...hint, ...local } as InboxTxn) : null
+  }
+}
+
 const handleResponse = async (response: Notifications.NotificationResponse) => {
   const data = response.notification.request.content.data as unknown as TxnPayload | undefined
   if (data?.type !== 'txn' || !data.txn) return
-  const { txn } = data
-  // Works offline: the full transaction travels inside the notification payload.
+  const txn = await authoritativeTxn(data.txn)
+  if (!txn) {
+    navigate('/review')
+    return
+  }
   const userStore = await getUserStore()
   importTxn(userStore, txn)
   pullInbox().catch(() => {})
+  // Only suggest groups the user actually belongs to.
+  if (data.suggestion && !userStore.query(userTables.groups.where({ id: data.suggestion.groupId }).first())) data.suggestion = null
   switch (response.actionIdentifier) {
     case ACTION.splitSuggested: {
       if (!data.suggestion) break

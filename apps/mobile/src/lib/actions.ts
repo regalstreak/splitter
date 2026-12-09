@@ -71,6 +71,21 @@ export const claimMembership = async (groupId: string, memberId: string | null) 
   userStore.commit(userEvents.groupJoined({ id: groupId, name: info?.name ?? 'Group', emoji: info?.emoji ?? '👥', kind: info?.kind ?? 'friends', myMemberId, at }))
 }
 
+/** Drop groups the server says we were removed from (their sync would be refused anyway). */
+export const reconcileRemovedGroups = async () => {
+  const { removed } = await api.groups()
+  if (!removed.length) return 0
+  const userStore = await getUserStore()
+  const mine = new Set(userStore.query(userTables.groups).map((g) => g.id))
+  let n = 0
+  for (const id of removed) {
+    if (!mine.has(id)) continue
+    userStore.commit(userEvents.groupLeft({ id, at: now() }))
+    n++
+  }
+  return n
+}
+
 export const leaveGroup = async (groupId: string) => {
   const userStore = await getUserStore()
   userStore.commit(userEvents.groupLeft({ id: groupId, at: now() }))

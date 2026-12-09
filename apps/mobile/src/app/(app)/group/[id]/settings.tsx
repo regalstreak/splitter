@@ -1,11 +1,13 @@
+import { queryDb } from '@livestore/livestore'
 import { isValidVpa } from '@splitter/core'
-import { groupEvents } from '@splitter/schema'
+import { groupEvents, groupTables } from '@splitter/schema'
 import { router, useLocalSearchParams } from 'expo-router'
-import { Suspense, useState } from 'react'
+import { Suspense, useMemo, useState } from 'react'
 import { ActivityIndicator, Alert, View } from 'react-native'
 
 import { shareInvite } from '../../../../features/invite.ts'
 import { addMember, leaveGroup } from '../../../../lib/actions.ts'
+import { api } from '../../../../lib/api.ts'
 import { useGroupSummary } from '../../../../lib/hub.tsx'
 import { useGroupStore } from '../../../../lib/stores.ts'
 import { useTheme } from '../../../../theme/index.tsx'
@@ -31,7 +33,26 @@ const GroupSettings = ({ id }: { id: string }) => {
   const [editing, setEditing] = useState<string | null>(null)
   const [editVpa, setEditVpa] = useState('')
   const me = summary?.myMemberId
+  const info = store.useQuery(useMemo(() => queryDb(groupTables.info.first(), { label: 'settingsInfo' }), []))
   if (!summary || !me) return <Header title="Settings" />
+  // Mirrors the server rules (apps/server/src/authz.ts) so we never offer an action it would reject.
+  const isCreator = info?.createdBy === me
+  const canEdit = (m: { id: string; userId: string | null; addedBy: string }) => m.id === me || (!m.userId && (m.addedBy === me || isCreator))
+  const canRemove = (m: { id: string }) => isCreator && m.id !== me
+
+  const resetInvite = () =>
+    Alert.alert('Reset the invite code?', 'The old code and link stop working. Share the new one with people who haven’t joined yet.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Reset',
+        style: 'destructive',
+        onPress: () =>
+          api
+            .rotateInvite(id)
+            .then((r) => toast(`New invite code ${r.code}`))
+            .catch((e) => toast((e as Error).message, 'alert-circle')),
+      },
+    ])
 
   const now = () => Date.now()
 
@@ -99,12 +120,12 @@ const GroupSettings = ({ id }: { id: string }) => {
                       <Button title="Save" size="sm" onPress={() => saveVpa(m.id)} />
                     </View>
                   ) : (
-                    <Text variant="caption" tone="tertiary" onPress={() => (setEditing(m.id), setEditVpa(m.upiVpa ?? ''))}>
-                      {m.upiVpa ?? 'Add UPI ID'} · {m.userId ? 'on Splitter' : 'invited'}
+                    <Text variant="caption" tone="tertiary" onPress={canEdit(m) ? () => (setEditing(m.id), setEditVpa(m.upiVpa ?? '')) : undefined}>
+                      {m.upiVpa ?? (canEdit(m) ? 'Add UPI ID' : 'No UPI ID')} · {m.userId ? 'on Splitter' : 'invited'}
                     </Text>
                   )}
                 </View>
-                {m.id !== me ? <IconButton icon="remove-circle-outline" label={`Remove ${m.name}`} tone="clear" size={34} onPress={() => remove(m.id, m.name)} /> : null}
+                {canRemove(m) ? <IconButton icon="remove-circle-outline" label={`Remove ${m.name}`} tone="clear" size={34} onPress={() => remove(m.id, m.name)} /> : null}
               </View>
             </View>
           ))}
@@ -117,7 +138,8 @@ const GroupSettings = ({ id }: { id: string }) => {
         <Button title="Add member" icon="person-add" size="md" variant="secondary" onPress={add} />
       </Card>
 
-      <View style={{ marginTop: 28 }}>
+      <View style={{ marginTop: 28, gap: 10 }}>
+        {isCreator ? <Button title="Reset invite code" variant="secondary" onPress={resetInvite} /> : null}
         <Button
           title="Leave group"
           variant="danger"

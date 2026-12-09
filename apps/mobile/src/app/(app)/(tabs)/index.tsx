@@ -6,7 +6,7 @@ import { RefreshControl, ScrollView, View } from 'react-native'
 import Animated, { LinearTransition } from 'react-native-reanimated'
 
 import { ActivityRow } from '../../../features/rows.tsx'
-import { pullInbox, setTxnStatus } from '../../../lib/actions.ts'
+import { pullInbox, reconcileRemovedGroups, setTxnStatus } from '../../../lib/actions.ts'
 import { useOnline } from '../../../lib/api.ts'
 import { monthKey, monthLabel, relative } from '../../../lib/dates.ts'
 import { useHub } from '../../../lib/hub.tsx'
@@ -46,6 +46,7 @@ export default function Home() {
   const refresh = async () => {
     setRefreshing(true)
     try {
+      reconcileRemovedGroups().catch(() => {})
       const n = await pullInbox()
       if (n > 0) toast(`${n} new transaction${n === 1 ? '' : 's'} from your mail`)
     } catch (e) {
