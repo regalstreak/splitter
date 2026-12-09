@@ -1,6 +1,15 @@
-# copy to .dev.vars for local dev; use `wrangler secret put NAME` in production
-JWT_SECRET=change-me-64-hex-chars
-TOKEN_ENC_KEY=base64-32-bytes   # openssl rand -base64 32
-PUBSUB_VERIFY_TOKEN=random      # appended as ?token= to the Pub/Sub push endpoint
-GOOGLE_CLIENT_SECRET=           # Google OAuth web client secret (GOOGLE_CLIENT_ID goes in wrangler vars)
-EXPO_ACCESS_TOKEN=              # optional, if push security is enabled on your Expo account
+# Copy to .dev.vars for local development. NEVER deploy these values.
+# In production set secrets with `wrangler secret put NAME` and DO NOT set DEV_MODE.
+
+# Local only: enables name-only test accounts, simulated bank alerts, and returns email
+# login codes in API responses instead of sending them.
+DEV_MODE=true
+# Local only: production PUBLIC_URL lives in wrangler.jsonc and must be https.
+PUBLIC_URL=http://localhost:8791
+
+# --- secrets (also required in production) ---
+AUTH_SECRET=        # openssl rand -hex 32   (HMAC key for login codes)
+TOKEN_ENC_KEY=      # openssl rand -base64 32 (AES key for Gmail refresh tokens at rest)
+GOOGLE_CLIENT_SECRET=   # Google OAuth web client secret (Google sign-in + Gmail connect)
+RESEND_API_KEY=         # Resend API key for emailing login codes
+EXPO_ACCESS_TOKEN=      # Expo access token (enable "Enhanced push security" on the Expo project)

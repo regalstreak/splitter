@@ -24,16 +24,25 @@ export const BANKS: { name: string; short: string; domains: string[]; text?: Reg
   { name: 'Paytm', short: 'Paytm', domains: ['paytm.com', 'paytmbank.com'], text: /Paytm/i },
 ]
 
+/** Domain of an address like "HDFC Bank <alerts@hdfcbank.net>" or "alerts@hdfcbank.net". */
+export const senderDomain = (from: string) => {
+  const addr = /<([^>]+)>/.exec(from)?.[1] ?? from
+  const at = addr.lastIndexOf('@')
+  return at < 0 ? '' : addr.slice(at + 1).trim().toLowerCase()
+}
+
 export const detectBank = (from: string, text: string) => {
-  const sender = from.toLowerCase()
-  for (const b of BANKS) if (b.domains.some((d) => sender.includes(d))) return b
+  const domain = senderDomain(from)
+  for (const b of BANKS) if (domain && b.domains.some((d) => domain === d || domain.endsWith(`.${d}`))) return b
   for (const b of BANKS) if (b.text?.test(text)) return b
   return null
 }
 
+/** Exact domain or a subdomain of a known bank domain (never a substring match). */
 export const isBankSender = (from: string) => {
-  const sender = from.toLowerCase()
-  return BANKS.some((b) => b.domains.some((d) => sender.includes(d)))
+  const domain = senderDomain(from)
+  if (!domain) return false
+  return BANKS.some((b) => b.domains.some((d) => domain === d || domain.endsWith(`.${d}`)))
 }
 
 /** Gmail search fragment matching all known bank senders. */

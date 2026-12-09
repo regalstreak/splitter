@@ -27,15 +27,49 @@ export const exchangeCode = async (env: Env, code: string, redirectUri: string) 
       grant_type: 'authorization_code',
     }),
   })
-  if (!res.ok) throw new Error(`token exchange failed: ${res.status} ${await res.text()}`)
+  if (!res.ok) {
+    console.error('google token exchange failed', res.status, (await res.text()).slice(0, 200))
+    throw new Error('Google token exchange failed')
+  }
   return (await res.json()) as { access_token: string; refresh_token?: string; id_token?: string; expires_in: number; scope: string }
 }
 
-/** id_token straight from Google's token endpoint over TLS — safe to decode without verifying the signature. */
-export const decodeIdToken = (idToken: string) => {
-  const payload = idToken.split('.')[1]!
-  const json = atob(payload.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(payload.length / 4) * 4, '='))
-  return JSON.parse(new TextDecoder().decode(Uint8Array.from(json, (c) => c.charCodeAt(0)))) as { sub: string; email?: string; name?: string; given_name?: string }
+export type GoogleIdClaims = { sub: string; aud: string; iss: string; exp: number; email?: string; email_verified?: boolean; name?: string; given_name?: string }
+
+/**
+ * id_token straight from Google's token endpoint over TLS (we authenticated with our client secret),
+ * so the signature need not be re-verified — but the claims still are.
+ */
+export const decodeIdToken = (env: Env, idToken: string): GoogleIdClaims | null => {
+  try {
+    const payload = idToken.split('.')[1]!
+    const json = atob(payload.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(payload.length / 4) * 4, '='))
+    const c = JSON.parse(new TextDecoder().decode(Uint8Array.from(json, (ch) => ch.charCodeAt(0)))) as GoogleIdClaims
+    if (c.aud !== env.GOOGLE_CLIENT_ID) return null
+    if (c.iss !== 'https://accounts.google.com' && c.iss !== 'accounts.google.com') return null
+    if (!c.sub || c.exp * 1000 < Date.now()) return null
+    return c
+  } catch {
+    return null
+  }
+}
+
+/** Revoke a Google grant (disconnect / account deletion). Best effort. */
+export const revokeGoogleToken = async (token: string) => {
+  const res = await fetch('https://oauth2.googleapis.com/revoke', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ token }),
+  }).catch(() => null)
+  return Boolean(res?.ok)
+}
+
+export const revokeMailConnection = async (env: Env, conn: MailConnectionRow) => {
+  try {
+    await revokeGoogleToken(await decrypt(env, conn.refresh_token_enc))
+  } catch (e) {
+    console.error('gmail revoke failed', conn.user_id, e)
+  }
 }
 
 const accessTokenCache = new Map<string, { token: string; exp: number }>()
@@ -57,7 +91,8 @@ export const accessTokenFor = async (env: Env, conn: MailConnectionRow) => {
   if (!res.ok) {
     const text = await res.text()
     if (text.includes('invalid_grant')) await updateMailConnection(env, conn.user_id, 'gmail', { status: 'revoked', last_error: 'Access revoked — reconnect Gmail' })
-    throw new Error(`refresh failed: ${res.status} ${text}`)
+    console.error('gmail refresh failed', conn.user_id, res.status, text.slice(0, 200))
+    throw new Error('Gmail access token refresh failed')
   }
   const json = (await res.json()) as { access_token: string; expires_in: number }
   accessTokenCache.set(conn.user_id, { token: json.access_token, exp: Date.now() + json.expires_in * 1000 })

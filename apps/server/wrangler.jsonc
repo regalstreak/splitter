@@ -20,13 +20,18 @@
   ],
   // Gmail polling fallback + Gmail watch renewal
   "triggers": { "crons": ["*/10 * * * *"] },
+  // Production values. Local overrides (DEV_MODE, http PUBLIC_URL) live in the git-ignored .dev.vars.
+  // The Worker refuses to serve if PUBLIC_URL is not https outside dev mode.
   "vars": {
     "APP_SCHEME": "splitter",
-    "PUBLIC_URL": "http://localhost:8791",
-    "DEV_MODE": "true",
+    "PUBLIC_URL": "https://splitter-server.YOUR-SUBDOMAIN.workers.dev",
     "INBOUND_EMAIL_DOMAIN": "in.splitter.example",
     "GOOGLE_CLIENT_ID": "",
-    "GMAIL_PUBSUB_TOPIC": ""
+    "GMAIL_PUBSUB_TOPIC": "",
+    "PUBSUB_AUDIENCE": "",
+    "PUBSUB_SERVICE_ACCOUNT": "",
+    "APPLE_AUDIENCES": "com.regalstreak.splitter",
+    "EMAIL_FROM": ""
   },
   // Optional: Workers AI for parsing unknown bank email formats. Uncomment after `wrangler login`.
   // "ai": { "binding": "AI" },

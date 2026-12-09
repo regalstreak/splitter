@@ -52,7 +52,7 @@ const NO_NOTIFY = new Set(['card_payment', 'investments', 'income'])
 
 export const ingestEmail = async (env: Env, userId: string, email: RawEmail, opts: { notify: boolean }): Promise<IngestResult> => {
   let parsed = parseTransactionEmail(email)
-  if (!parsed && looksLikeTransaction(email.subject, email.text ?? '')) parsed = await llmParse(env, email)
+  if (!parsed && looksLikeTransaction(email.subject, email.text ?? '') && (await underDailyLimit(env, `llm:${userId}`, LLM_DAILY_LIMIT))) parsed = await llmParse(env, email)
   if (!parsed) return { status: 'not_transaction' }
 
   const id = `mail_${(await sha256Hex(`${userId}|${email.messageId}`)).slice(0, 24)}`
@@ -132,6 +132,18 @@ export const notifyTxn = async (env: Env, userId: string, txn: InboxTxn) => {
 // ---- LLM fallback (Cloudflare Workers AI, optional) ------------------------------------------
 
 const LLM_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast'
+const LLM_DAILY_LIMIT = 25
+
+/** Per-user daily budget for expensive work. Increments and returns whether still within the limit. */
+const underDailyLimit = async (env: Env, key: string, limit: number) => {
+  const day = new Date().toISOString().slice(0, 10)
+  const row = await env.DB.prepare(
+    'INSERT INTO usage_counters (key, day, count) VALUES (?1, ?2, 1) ON CONFLICT(key) DO UPDATE SET count = CASE WHEN usage_counters.day = ?2 THEN usage_counters.count + 1 ELSE 1 END, day = ?2 RETURNING count',
+  )
+    .bind(key, day)
+    .first<{ count: number }>()
+  return (row?.count ?? 1) <= limit
+}
 
 const llmParse = async (env: Env, email: RawEmail): Promise<ParsedTxn | null> => {
   if (!env.AI) return null

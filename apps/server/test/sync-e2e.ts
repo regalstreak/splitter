@@ -2,12 +2,15 @@
  * End-to-end sync test against a running `wrangler dev` (pnpm --filter @splitter/server dev).
  *   node --experimental-strip-types apps/server/test/sync-e2e.ts
  *
- * Two users (Neil, Rahul) with real JWTs:
+ * Users (Neil, Rahul, Mallory) with real sessions (dev-mode test accounts):
  *  1. Neil creates a group OFFLINE (sync backend unreachable) and adds an expense.
  *  2. Neil comes online → events are pushed; the group gets auto-registered.
  *  3. Rahul joins via invite code, both commit concurrently, both converge to the same balances.
  *  4. Authorisation: Rahul can't open Neil's user store; a stranger can't open the group;
  *     a push with an invalid expense (totals don't add up) is rejected.
+ *  5b. Tampered clients: forged actor, swapping a friend's UPI ID, stealing a claimed member slot,
+ *      adding a "member" bound to another account — all rejected by the server.
+ *  8. Removal: Neil removes Rahul → Rahul loses access to the group immediately.
  */
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -156,6 +159,46 @@ const main = async () => {
   await new Promise((r) => setTimeout(r, 2500))
   assert(neilGroup.query(groupTables.expenses.where({ id: 'e_bad' })).length === 0, 'invalid expense never reaches other members')
 
+  console.log('6b. Tampered clients are rejected by the server')
+  const attack = async (label: string, token: string, clientId: string, commit: (s: Store<typeof groupSchema>) => void, unchanged: () => boolean) => {
+    const st = await open(groupSchema, gStore, token, tmp(), WS, clientId)
+    await waitFor(`${clientId} caught up`, () => st.query(groupTables.expenses).length >= 2)
+    commit(st)
+    await new Promise((r) => setTimeout(r, 2500))
+    assert(unchanged(), label)
+    await st.shutdownPromise().catch(() => {})
+  }
+  await attack(
+    'Rahul cannot delete an expense while pretending to be Neil',
+    rahul.token,
+    'forger',
+    (st) => st.commit(groupEvents.expenseDeleted({ id: 'e_villa', actor: 'm_neil', at: Date.now() })),
+    () => neilGroup.query(groupTables.expenses.where({ id: 'e_villa' }).first())?.deletedAt === null,
+  )
+  await attack(
+    "Rahul cannot change Neil's UPI ID",
+    rahul.token,
+    'vpaswap',
+    (st) => st.commit(groupEvents.memberUpdated({ memberId: 'm_neil', upiVpa: 'rahul@okaxis', actor: 'm_rahul', at: Date.now() })),
+    () => neilGroup.query(groupTables.members.where({ id: 'm_neil' }).first())?.upiVpa === null,
+  )
+  const malloryJoin = await api<{ groupId?: string }>(stranger.token, '/groups/join', { method: 'POST', body: JSON.stringify({ code: invite.code }) })
+  assert(malloryJoin.groupId === groupId, 'Mallory joins with the invite code')
+  await attack(
+    "Mallory cannot take over Rahul's (already claimed) member",
+    stranger.token,
+    'slotthief',
+    (st) => st.commit(groupEvents.memberClaimed({ memberId: 'm_rahul', userId: stranger.user.id, name: 'Rahul', upiVpa: 'mallory@ybl', at: Date.now() })),
+    () => neilGroup.query(groupTables.members.where({ id: 'm_rahul' }).first())?.userId === rahul.user.id,
+  )
+  await attack(
+    "Mallory cannot add a member bound to Neil's account",
+    stranger.token,
+    'binder',
+    (st) => st.commit(groupEvents.memberAdded({ memberId: 'm_fake', name: 'Neil 2', userId: neil.user.id, upiVpa: 'mallory@ybl', actor: 'm_fake', at: Date.now() })),
+    () => neilGroup.query(groupTables.members.where({ id: 'm_fake' })).length === 0,
+  )
+
   console.log('7. User store: inbox → TxnImported is idempotent across devices')
   await api(neil.token, '/dev/ingest', {
     method: 'POST',
@@ -167,6 +210,20 @@ const main = async () => {
   const u2 = await open(userSchema, `user-${neil.user.id}`, neil.token, tmp(), WS, 'neilipad')
   for (const s of [u1, u2]) for (const item of inbox.items) s.commit(userEvents.txnImported({ ...(item as never), at: Date.now() }))
   await waitFor('one transaction per inbox item on each device', () => u1.query(userTables.transactions).length === inbox.items.length && u2.query(userTables.transactions).length === inbox.items.length)
+
+  console.log('8. Removing a member revokes their access')
+  neilGroup.commit(groupEvents.memberRemoved({ memberId: 'm_rahul', actor: 'm_neil', at: Date.now() }))
+  const openAs = (token: string) => fetch(`${API}/?storeId=${gStore}&transport=ws&payload=${encodeURIComponent(JSON.stringify({ authToken: token }))}`).then((r) => r.status)
+  {
+    const start = Date.now()
+    let status = await openAs(rahul.token)
+    while (status !== 403 && Date.now() - start < 15_000) {
+      await new Promise((r) => setTimeout(r, 200))
+      status = await openAs(rahul.token)
+    }
+    assert(status === 403, `Rahul can no longer open the group (${status}, ${Date.now() - start}ms)`)
+  }
+  assert((await openAs(neil.token)) === 426, 'Neil still can (426 = authorised, needs a WebSocket upgrade)')
 
   await Promise.all([neilGroup, rahulGroup, bad, u1, u2].map((s) => s.shutdownPromise().catch(() => {})))
   console.log('\nALL SYNC CHECKS PASSED ✅')

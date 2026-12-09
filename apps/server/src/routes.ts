@@ -1,21 +1,45 @@
 import { isValidVpa, type SplitHints } from '@splitter/core'
+import { parseStoreId, userStoreId } from '@splitter/schema/ids'
 import { Hono, type Context } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
+import { secureHeaders } from 'hono/secure-headers'
 
+import {
+  authenticate,
+  AuthError,
+  createSession,
+  emailConfigured,
+  enforceRateLimit,
+  issueAuthCode,
+  listIdentities,
+  listSessions,
+  resolveIdentity,
+  revokeAllSessions,
+  revokeSession,
+  startEmailOtp,
+  takeAuthCode,
+  verifyAppleToken,
+  verifyEmailOtp,
+  type Device,
+} from './auth.ts'
 import {
   ackInbox,
   addGroupMember,
   createUser,
   deleteMailConnection,
-  ensureGroupAccess,
+  deleteUserData,
   getGroup,
   getGroupByInvite,
   getMailConnection,
   getMailConnectionsByEmail,
   getUser,
-  getUserByGoogleSub,
+  isGroupMember,
   listUserGroups,
   pendingInbox,
+  peekOAuthState,
+  refreshInviteIfStale,
   removeGroupMember,
+  rotateInvite,
   saveOAuthState,
   savePushToken,
   setGroupName,
@@ -25,14 +49,19 @@ import {
   type UserRow,
 } from './db.ts'
 import { isDev, type Env } from './env.ts'
-import { backfill, decodeIdToken, exchangeCode, getProfile, GMAIL_SCOPE, googleConfigured, startWatch, syncHistory } from './gmail.ts'
+import { backfill, decodeIdToken, exchangeCode, getProfile, GMAIL_SCOPE, googleConfigured, revokeMailConnection, startWatch, syncHistory } from './gmail.ts'
+import { verifyPubSubRequest } from './inbound-auth.ts'
 import { ingestEmail, notifyTxn, type InboxTxn } from './ingest.ts'
-import { encrypt, randomToken, signToken, verifyToken } from './security.ts'
+import { decrypt, encrypt, randomToken, verifyPkce } from './security.ts'
+import { syncStub } from './sync.ts'
 
-type Vars = { userId: string }
+type Vars = { userId: string; sessionId: string }
 type Ctx = Context<{ Bindings: Env; Variables: Vars }>
 
 export const app = new Hono<{ Bindings: Env; Variables: Vars }>()
+
+app.use('*', secureHeaders())
+app.use('*', bodyLimit({ maxSize: 256 * 1024, onError: (c) => c.json({ error: 'Request too large' }, 413) }))
 
 const publicUser = (u: UserRow, env: Env) => ({
   id: u.id,
@@ -44,177 +73,317 @@ const publicUser = (u: UserRow, env: Env) => ({
 })
 
 app.onError((err, c) => {
-  console.error(err)
-  return c.json({ error: err.message }, 500)
+  if (err instanceof AuthError) return c.json({ error: err.message }, err.status)
+  const ref = crypto.randomUUID().slice(0, 8)
+  console.error('unhandled', ref, err)
+  return c.json({ error: `Something went wrong (ref ${ref})` }, 500)
 })
 
-app.get('/', (c) => c.json({ ok: true, service: 'splitter', dev: isDev(c.env), googleConfigured: googleConfigured(c.env) }))
+app.notFound((c) => c.json({ error: 'Not found' }, 404))
 
-// ---- auth -----------------------------------------------------------------------------------
+const ipOf = (c: Ctx) => c.req.header('cf-connecting-ip') ?? 'local'
 
+/** Parse a JSON body; malformed JSON is a 400, not a 500. */
+const body = async <T>(c: Ctx): Promise<Partial<T>> => {
+  try {
+    const v = await c.req.json<T>()
+    return v && typeof v === 'object' ? v : {}
+  } catch {
+    throw new AuthError('Invalid request body')
+  }
+}
+
+const deviceOf = (b: { device?: Device }): Device => ({
+  name: typeof b.device?.name === 'string' ? b.device.name : undefined,
+  platform: typeof b.device?.platform === 'string' ? b.device.platform : undefined,
+})
+
+app.get('/', (c) =>
+  c.json({
+    ok: true,
+    service: 'splitter',
+    dev: isDev(c.env),
+    auth: {
+      email: emailConfigured(c.env),
+      google: googleConfigured(c.env),
+      apple: Boolean(c.env.APPLE_AUDIENCES),
+      devSignup: isDev(c.env),
+    },
+    // kept for older app builds
+    googleConfigured: googleConfigured(c.env),
+  }),
+)
+
+// ---- auth middleware --------------------------------------------------------------------------
+
+/** Bearer session tokens only (never query strings: URLs end up in logs). */
 const auth = async (c: Ctx, next: () => Promise<void>) => {
   const header = c.req.header('authorization') ?? ''
-  const token = header.startsWith('Bearer ') ? header.slice(7) : c.req.query('token')
-  if (!token) return c.json({ error: 'Unauthorized' }, 401)
-  try {
-    c.set('userId', await verifyToken(c.env, token))
-  } catch {
-    return c.json({ error: 'Invalid token' }, 401)
-  }
+  const session = header.startsWith('Bearer ') ? await authenticate(c.env, header.slice(7)) : null
+  if (!session) return c.json({ error: 'Your session has expired. Sign in again.' }, 401)
+  c.set('userId', session.userId)
+  c.set('sessionId', session.sessionId)
   await next()
 }
 
-/**
- * Name-only test accounts. LOCAL DEV ONLY: there is no proof of identity and no recovery, so this
- * must never be reachable on a deployed server. Real sign-in goes through a verified identity.
- */
-app.post('/auth/signup', async (c) => {
-  if (!isDev(c.env)) return c.json({ error: 'Test signup is disabled. Sign in with a verified account.' }, 403)
-  const body = await c.req.json<{ name?: string; email?: string; upiVpa?: string }>()
-  const name = body.name?.trim()
-  if (!name) return c.json({ error: 'Name is required' }, 400)
-  if (body.upiVpa && !isValidVpa(body.upiVpa)) return c.json({ error: 'That UPI ID looks wrong' }, 400)
-  const user = await createUser(c.env, { name: name.slice(0, 60), email: body.email?.trim() || null, upiVpa: body.upiVpa?.trim() || null })
-  return c.json({ token: await signToken(c.env, user.id), user: publicUser(user, c.env) })
+const signedIn = async (c: Ctx, user: UserRow, device: Device, isNew: boolean) => {
+  const { token } = await createSession(c.env, user.id, device)
+  return c.json({ token, user: publicUser(user, c.env), isNew })
+}
+
+// ---- sign in: email code ----------------------------------------------------------------------
+
+app.post('/auth/email/start', async (c) => {
+  const b = await body<{ email: string }>(c)
+  const res = await startEmailOtp(c.env, String(b.email ?? ''), ipOf(c))
+  return c.json({ ok: true, ...(isDev(c.env) ? res : {}) })
 })
+
+app.post('/auth/email/verify', async (c) => {
+  const b = await body<{ email: string; code: string; name?: string; device?: Device }>(c)
+  const identity = await verifyEmailOtp(c.env, String(b.email ?? ''), String(b.code ?? ''), ipOf(c))
+  const { user, isNew } = await resolveIdentity(c.env, { ...identity, name: typeof b.name === 'string' ? b.name : null })
+  return signedIn(c, user, deviceOf(b), isNew)
+})
+
+// ---- sign in: Apple ---------------------------------------------------------------------------
+
+app.post('/auth/apple', async (c) => {
+  await enforceRateLimit(c.env, `apple-ip:${ipOf(c)}`, 30, 3600e3)
+  const b = await body<{ identityToken: string; nonce: string; name?: string | null; device?: Device }>(c)
+  const identity = await verifyAppleToken(c.env, String(b.identityToken ?? ''), String(b.nonce ?? ''), typeof b.name === 'string' ? b.name : null)
+  const { user, isNew } = await resolveIdentity(c.env, identity)
+  return signedIn(c, user, deviceOf(b), isNew)
+})
+
+// ---- sign in: Google (browser OAuth → one-time code → PKCE exchange) ---------------------------
 
 const redirectUri = (env: Env) => `${env.PUBLIC_URL}/auth/google/callback`
+const CHALLENGE_RE = /^[A-Za-z0-9_-]{43}$/
 
-app.get('/auth/google/start', async (c) => {
-  if (!googleConfigured(c.env)) return c.text('Google sign-in is not configured on this server (set GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET).', 501)
-  const mode = c.req.query('mode') === 'gmail' ? 'gmail' : 'signin'
-  const appRedirect = c.req.query('redirect') ?? `${c.env.APP_SCHEME}://auth`
-  let userId: string | null = null
-  const token = c.req.query('token')
-  if (token) userId = await verifyToken(c.env, token).catch(() => null)
-  if (mode === 'gmail' && !userId) return c.text('Sign in first', 401)
-  const state = randomToken(16)
-  await saveOAuthState(c.env, { state, userId, mode, appRedirect })
-  const scope = mode === 'gmail' ? `openid email profile ${GMAIL_SCOPE}` : 'openid email profile'
+const googleAuthUrl = (env: Env, state: string, mode: 'signin' | 'gmail') => {
   const params = new URLSearchParams({
-    client_id: c.env.GOOGLE_CLIENT_ID,
-    redirect_uri: redirectUri(c.env),
+    client_id: env.GOOGLE_CLIENT_ID,
+    redirect_uri: redirectUri(env),
     response_type: 'code',
-    scope,
+    scope: mode === 'gmail' ? `openid email ${GMAIL_SCOPE}` : 'openid email profile',
     state,
-    include_granted_scopes: 'true',
-    ...(mode === 'gmail' ? { access_type: 'offline', prompt: 'consent' } : { prompt: 'select_account' }),
+    ...(mode === 'gmail' ? { access_type: 'offline', prompt: 'consent', include_granted_scopes: 'false' } : { prompt: 'select_account' }),
   })
-  return c.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params}`)
+  return `https://accounts.google.com/o/oauth2/v2/auth?${params}`
+}
+
+/** Sign-in start. The app passes a PKCE challenge; only the app holding the verifier can finish. */
+app.get('/auth/google/start', async (c) => {
+  if (!googleConfigured(c.env)) return c.text('Google sign-in is not configured on this server.', 501)
+  const challenge = c.req.query('code_challenge') ?? ''
+  if (!CHALLENGE_RE.test(challenge)) return c.text('Bad request', 400)
+  await enforceRateLimit(c.env, `google-start:${ipOf(c)}`, 30, 3600e3)
+  const state = randomToken(24)
+  await saveOAuthState(c.env, { state, userId: null, mode: 'signin', codeChallenge: challenge })
+  return c.redirect(googleAuthUrl(c.env, state, 'signin'))
 })
+
+/** Gmail linking continues a pre-authorised state created by POST /mail/gmail/link. */
+app.get('/auth/google/continue', async (c) => {
+  const st = await peekOAuthState(c.env, c.req.query('state') ?? '')
+  if (!st || st.mode !== 'gmail') return c.text('This link has expired. Start again from the app.', 400)
+  return c.redirect(googleAuthUrl(c.env, st.state, 'gmail'))
+})
+
+/** The app is always the redirect target — never a URL taken from the request. */
+const toApp = (c: Ctx, path: 'auth' | 'mail', params: Record<string, string>) => c.redirect(`${c.env.APP_SCHEME}://${path}?${new URLSearchParams(params)}`)
 
 app.get('/auth/google/callback', async (c) => {
   const state = await takeOAuthState(c.env, c.req.query('state') ?? '')
-  const back = (params: Record<string, string>) => {
-    const target = new URL(state?.app_redirect ?? `${c.env.APP_SCHEME}://auth`)
-    for (const [k, v] of Object.entries(params)) target.searchParams.set(k, v)
-    return c.redirect(target.toString())
-  }
-  if (!state) return c.text('Login expired, please try again.', 400)
-  if (c.req.query('error')) return back({ error: c.req.query('error')! })
+  if (!state) return c.text('This sign-in link has expired. Start again from the app.', 400)
+  const path = state.mode === 'gmail' ? 'mail' : 'auth'
+  if (c.req.query('error')) return toApp(c, path, { error: 'cancelled' })
   const tokens = await exchangeCode(c.env, c.req.query('code') ?? '', redirectUri(c.env))
-  const id = tokens.id_token ? decodeIdToken(tokens.id_token) : null
-  if (!id) return back({ error: 'no_id_token' })
+  const id = tokens.id_token ? decodeIdToken(c.env, tokens.id_token) : null
+  if (!id) return toApp(c, path, { error: 'google_failed' })
 
   if (state.mode === 'signin') {
-    let user = await getUserByGoogleSub(c.env, id.sub)
-    if (!user && state.user_id) {
-      // link Google to the current (name-only) account
-      await updateUser(c.env, state.user_id, { google_sub: id.sub, email: id.email ?? null })
-      user = await getUser(c.env, state.user_id)
-    }
-    if (!user) user = await createUser(c.env, { name: id.name ?? id.given_name ?? id.email?.split('@')[0] ?? 'You', email: id.email ?? null, googleSub: id.sub })
-    return back({ token: await signToken(c.env, user.id), userId: user.id, name: user.name })
+    const { user } = await resolveIdentity(c.env, { provider: 'google', subject: id.sub, email: id.email_verified ? (id.email ?? null) : null, name: id.name ?? id.given_name ?? null })
+    const code = await issueAuthCode(c.env, { purpose: 'signin', codeChallenge: state.code_challenge, userId: user.id })
+    return toApp(c, 'auth', { code })
   }
 
-  // mode === 'gmail'
-  const userId = state.user_id!
-  if (!tokens.refresh_token) return back({ error: 'no_refresh_token' })
-  if (!tokens.scope.includes(GMAIL_SCOPE)) return back({ error: 'gmail_permission_missing' })
-  const profile = await getProfile(tokens.access_token)
-  await upsertMailConnection(c.env, {
-    user_id: userId,
-    provider: 'gmail',
-    email: profile.emailAddress,
-    refresh_token_enc: await encrypt(c.env, tokens.refresh_token),
-    history_id: profile.historyId,
-  })
-  if (c.env.GMAIL_PUBSUB_TOPIC) {
-    const w = await startWatch(c.env, tokens.access_token).catch((e) => (console.error(e), null))
-    if (w) await c.env.DB.prepare('UPDATE mail_connections SET watch_expires_at = ? WHERE user_id = ? AND provider = ?').bind(Number(w.expiration), userId, 'gmail').run()
-  }
-  c.executionCtx.waitUntil(backfill(c.env, userId).catch((e) => console.error('backfill failed', e)))
-  return back({ gmail: 'connected', email: profile.emailAddress })
+  // Gmail: nothing is stored against an account until the app that started this (same user,
+  // holding the PKCE verifier) completes it.
+  if (!tokens.refresh_token) return toApp(c, 'mail', { error: 'no_refresh_token' })
+  if (!tokens.scope.split(' ').includes(GMAIL_SCOPE)) return toApp(c, 'mail', { error: 'gmail_permission_missing' })
+  const payloadEnc = await encrypt(c.env, JSON.stringify({ refreshToken: tokens.refresh_token, accessToken: tokens.access_token }))
+  const code = await issueAuthCode(c.env, { purpose: 'gmail', codeChallenge: state.code_challenge, userId: state.user_id, payloadEnc })
+  return toApp(c, 'mail', { code })
 })
 
-// ---- me -------------------------------------------------------------------------------------
+/** Finish sign-in: one-time code + PKCE verifier → session. */
+app.post('/auth/exchange', async (c) => {
+  const b = await body<{ code: string; codeVerifier: string; device?: Device }>(c)
+  const row = await takeAuthCode(c.env, String(b.code ?? ''), 'signin')
+  if (!row || !row.user_id || !(await verifyPkce(String(b.codeVerifier ?? ''), row.code_challenge))) throw new AuthError('Sign-in expired. Try again.', 401)
+  const user = await getUser(c.env, row.user_id)
+  if (!user) throw new AuthError('Account not found', 404)
+  return signedIn(c, user, deviceOf(b), false)
+})
+
+// ---- dev-only test accounts -------------------------------------------------------------------
+
+/**
+ * Name-only test accounts. LOCAL DEV ONLY: no proof of identity and no recovery, so this is never
+ * reachable on a deployed server (DEV_MODE comes from .dev.vars, not from wrangler.jsonc).
+ */
+app.post('/auth/signup', async (c) => {
+  if (!isDev(c.env)) return c.json({ error: 'Not found' }, 404)
+  const b = await body<{ name: string; email?: string; upiVpa?: string }>(c)
+  const name = typeof b.name === 'string' ? b.name.trim() : ''
+  if (!name) return c.json({ error: 'Name is required' }, 400)
+  if (b.upiVpa && !isValidVpa(b.upiVpa)) return c.json({ error: 'That UPI ID looks wrong' }, 400)
+  const user = await createUser(c.env, { name: name.slice(0, 60), upiVpa: b.upiVpa?.trim() || null })
+  return signedIn(c, user, { name: 'dev', platform: 'dev' }, true)
+})
+
+// ---- sessions ---------------------------------------------------------------------------------
+
+app.get('/auth/sessions', auth, async (c) => {
+  const rows = await listSessions(c.env, c.get('userId'))
+  return c.json({
+    sessions: rows.map((s) => ({ id: s.id, deviceName: s.device_name, platform: s.platform, createdAt: s.created_at, lastUsedAt: s.last_used_at, current: s.id === c.get('sessionId') })),
+  })
+})
+
+app.delete('/auth/sessions/:id', auth, async (c) => {
+  await revokeSession(c.env, c.get('userId'), c.req.param('id')!)
+  return c.json({ ok: true })
+})
+
+app.post('/auth/logout', auth, async (c) => {
+  await revokeSession(c.env, c.get('userId'), c.get('sessionId'))
+  return c.json({ ok: true })
+})
+
+app.post('/auth/logout-all', auth, async (c) => {
+  await revokeAllSessions(c.env, c.get('userId'), c.get('sessionId'))
+  return c.json({ ok: true })
+})
+
+// ---- me ---------------------------------------------------------------------------------------
 
 app.get('/me', auth, async (c) => {
   const user = await getUser(c.env, c.get('userId'))
   if (!user) return c.json({ error: 'Account not found' }, 404)
-  return c.json({ user: publicUser(user, c.env), googleConfigured: googleConfigured(c.env), dev: isDev(c.env) })
+  return c.json({ user: publicUser(user, c.env), identities: await listIdentities(c.env, user.id), googleConfigured: googleConfigured(c.env), dev: isDev(c.env) })
 })
 
 app.patch('/me', auth, async (c) => {
-  const body = await c.req.json<{ name?: string; upiVpa?: string | null; notifyMinAmount?: number }>()
-  if (body.upiVpa && !isValidVpa(body.upiVpa)) return c.json({ error: 'That UPI ID looks wrong' }, 400)
+  const b = await body<{ name?: string; upiVpa?: string | null; notifyMinAmount?: number }>(c)
+  if (b.upiVpa && (typeof b.upiVpa !== 'string' || !isValidVpa(b.upiVpa))) return c.json({ error: 'That UPI ID looks wrong' }, 400)
   await updateUser(c.env, c.get('userId'), {
-    ...(body.name ? { name: body.name.trim().slice(0, 60) } : {}),
-    ...(body.upiVpa !== undefined ? { upi_vpa: body.upiVpa?.trim() || null } : {}),
-    ...(typeof body.notifyMinAmount === 'number' ? { notify_min_amount: Math.max(0, Math.round(body.notifyMinAmount)) } : {}),
+    ...(typeof b.name === 'string' && b.name.trim() ? { name: b.name.trim().slice(0, 60) } : {}),
+    ...(b.upiVpa !== undefined ? { upi_vpa: (b.upiVpa as string | null)?.trim() || null } : {}),
+    ...(typeof b.notifyMinAmount === 'number' && Number.isFinite(b.notifyMinAmount) ? { notify_min_amount: Math.max(0, Math.min(1e9, Math.round(b.notifyMinAmount))) } : {}),
   })
   return c.json({ ok: true })
 })
 
+const PUSH_TOKEN_RE = /^Expo(nent)?PushToken\[[A-Za-z0-9_-]{10,100}\]$/
+
 app.put('/me/push-token', auth, async (c) => {
-  const { token, platform } = await c.req.json<{ token: string; platform: string }>()
-  if (!token) return c.json({ error: 'token required' }, 400)
-  await savePushToken(c.env, c.get('userId'), token, platform ?? 'unknown')
+  const b = await body<{ token: string; platform: string }>(c)
+  const token = String(b.token ?? '')
+  if (!PUSH_TOKEN_RE.test(token)) return c.json({ error: 'Invalid push token' }, 400)
+  await savePushToken(c.env, c.get('userId'), c.get('sessionId'), token, String(b.platform ?? 'unknown').slice(0, 20))
   return c.json({ ok: true })
 })
 
 app.put('/me/hints', auth, async (c) => {
-  const hints = await c.req.json<SplitHints>()
+  const hints = await body<SplitHints>(c)
   const json = JSON.stringify(hints)
   if (json.length > 60_000) return c.json({ error: 'hints too large' }, 413)
   await updateUser(c.env, c.get('userId'), { hints_json: json })
   return c.json({ ok: true })
 })
 
-// ---- groups ---------------------------------------------------------------------------------
+/**
+ * Delete the account: revoke Gmail, erase server data and the user's private store, sign out
+ * everywhere. Shared group history stays with the other members (shown under the old name).
+ */
+app.delete('/me', auth, async (c) => {
+  const userId = c.get('userId')
+  const b = await body<{ confirm: string }>(c)
+  if (b.confirm !== 'DELETE') return c.json({ error: 'Confirmation required' }, 400)
+  const gmail = await getMailConnection(c.env, userId)
+  if (gmail) await revokeMailConnection(c.env, gmail)
+  const groups = (await listUserGroups(c.env, userId)).results
+  await Promise.all(groups.map((g) => syncStub(c.env, `group-${g.id}`).kickUser(userId).catch(() => {})))
+  await syncStub(c.env, userStoreId(userId))
+    .wipe()
+    .catch((e) => console.error('user store wipe failed', userId, e))
+  await deleteUserData(c.env, userId)
+  return c.json({ ok: true })
+})
+
+// ---- groups -----------------------------------------------------------------------------------
 
 app.get('/groups', auth, async (c) => c.json({ groups: (await listUserGroups(c.env, c.get('userId'))).results }))
 
-app.get('/groups/:id/invite', auth, async (c) => {
+const memberGroup = async (c: Ctx) => {
   const groupId = c.req.param('id')!
-  if (!(await ensureGroupAccess(c.env, groupId, c.get('userId')))) return c.json({ error: 'Not a member' }, 403)
-  const name = c.req.query('name')
-  if (name) await setGroupName(c.env, groupId, name.slice(0, 80))
+  if (!parseStoreId(`group-${groupId}`) || !(await isGroupMember(c.env, groupId, c.get('userId')))) throw new AuthError('Not a member of this group', 403)
   const group = await getGroup(c.env, groupId)
-  return c.json({ code: group!.invite_code, url: `${c.env.PUBLIC_URL}/j/${group!.invite_code}`, appUrl: `${c.env.APP_SCHEME}://join/${group!.invite_code}` })
+  if (!group) throw new AuthError('Group not found', 404)
+  return group
+}
+
+app.get('/groups/:id/invite', auth, async (c) => {
+  const group = await refreshInviteIfStale(c.env, await memberGroup(c))
+  const name = c.req.query('name')
+  if (name) await setGroupName(c.env, group.id, name.slice(0, 80))
+  return c.json({
+    code: group.invite_code,
+    expiresAt: group.invite_expires_at,
+    url: `${c.env.PUBLIC_URL}/j/${group.invite_code}`,
+    appUrl: `${c.env.APP_SCHEME}://join/${group.invite_code}`,
+  })
+})
+
+/** Invalidate the current invite (e.g. it was shared somewhere public). Group creator only. */
+app.post('/groups/:id/invite/rotate', auth, async (c) => {
+  const group = await memberGroup(c)
+  if (group.created_by !== c.get('userId')) throw new AuthError('Only the group creator can reset the invite', 403)
+  const { code, expires } = await rotateInvite(c.env, group.id)
+  return c.json({ code, expiresAt: expires, url: `${c.env.PUBLIC_URL}/j/${code}`, appUrl: `${c.env.APP_SCHEME}://join/${code}` })
 })
 
 app.post('/groups/join', auth, async (c) => {
-  const { code } = await c.req.json<{ code: string }>()
-  const group = await getGroupByInvite(c.env, (code ?? '').trim())
-  if (!group) return c.json({ error: 'That invite code is not valid' }, 404)
-  await addGroupMember(c.env, group.id, c.get('userId'))
+  const userId = c.get('userId')
+  await enforceRateLimit(c.env, `join-user:${userId}`, 20, 3600e3)
+  await enforceRateLimit(c.env, `join-ip:${ipOf(c)}`, 60, 3600e3)
+  const b = await body<{ code: string }>(c)
+  const group = await getGroupByInvite(c.env, String(b.code ?? '').trim())
+  if (!group) return c.json({ error: 'That invite code is not valid or has expired' }, 404)
+  await addGroupMember(c.env, group.id, userId)
   return c.json({ groupId: group.id, name: group.name })
 })
 
 app.delete('/groups/:id/membership', auth, async (c) => {
-  await removeGroupMember(c.env, c.req.param('id')!, c.get('userId'))
+  const groupId = c.req.param('id')!
+  await removeGroupMember(c.env, groupId, c.get('userId'))
+  await syncStub(c.env, `group-${groupId}`)
+    .kickUser(c.get('userId'))
+    .catch(() => {})
   return c.json({ ok: true })
 })
 
 // Invite landing page for people opening the link in a browser.
 app.get('/j/:code', (c) => {
-  const code = c.req.param('code')!.replace(/[^A-Za-z0-9]/g, '')
+  const code = c.req.param('code')!.replace(/[^A-Za-z0-9]/g, '').slice(0, 16)
   const deep = `${c.env.APP_SCHEME}://join/${code}`
   return c.html(`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Join on Splitter</title>
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0A0A0B;color:#F5F5F7;font:16px -apple-system,system-ui,sans-serif}
-.card{max-width:360px;padding:32px;text-align:center}a{display:inline-block;margin-top:24px;padding:14px 28px;border-radius:999px;background:#C8F560;color:#0A0A0B;font-weight:700;text-decoration:none}
-code{font-size:28px;letter-spacing:4px;color:#C8F560}</style></head><body><div class="card"><h1>You're invited 🎉</h1>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#1C1C1C;color:#fff;font:16px -apple-system,system-ui,sans-serif}
+.card{max-width:360px;padding:32px;text-align:center}a{display:inline-block;margin-top:24px;padding:14px 28px;border-radius:999px;background:#C9F56C;color:#1C1C1C;font-weight:700;text-decoration:none}
+code{font-size:28px;letter-spacing:4px;color:#C9F56C}</style></head><body><div class="card"><h1>You're invited</h1>
 <p>Open Splitter to join the group. Invite code:</p><code>${code}</code><br/><a href="${deep}">Open in Splitter</a></div>
 <script>setTimeout(function(){location.href=${JSON.stringify(deep)}},300)</script></body></html>`)
 })
@@ -226,13 +395,21 @@ app.get('/inbox', auth, async (c) => {
   return c.json({ items: rows.map((r) => JSON.parse(r.txn_json) as InboxTxn) })
 })
 
+/** One inbox transaction, as the server parsed it (the app re-checks notification payloads here). */
+app.get('/inbox/:id', auth, async (c) => {
+  const row = await c.env.DB.prepare('SELECT txn_json FROM inbox WHERE id = ? AND user_id = ?').bind(c.req.param('id')!, c.get('userId')).first<{ txn_json: string }>()
+  if (!row) return c.json({ error: 'Not found' }, 404)
+  return c.json({ txn: JSON.parse(row.txn_json) as InboxTxn })
+})
+
 app.post('/inbox/ack', auth, async (c) => {
-  const { ids } = await c.req.json<{ ids: string[] }>()
-  await ackInbox(c.env, c.get('userId'), (ids ?? []).slice(0, 500))
+  const b = await body<{ ids: string[] }>(c)
+  const ids = Array.isArray(b.ids) ? b.ids.filter((x): x is string => typeof x === 'string').slice(0, 500) : []
+  await ackInbox(c.env, c.get('userId'), ids)
   return c.json({ ok: true })
 })
 
-// ---- mail connections -----------------------------------------------------------------------
+// ---- mail connections -------------------------------------------------------------------------
 
 app.get('/mail', auth, async (c) => {
   const userId = c.get('userId')
@@ -248,44 +425,92 @@ app.get('/mail', auth, async (c) => {
   })
 })
 
+/** Step 1 of connecting Gmail: a short-lived, pre-authorised state bound to this user + PKCE. */
+app.post('/mail/gmail/link', auth, async (c) => {
+  if (!googleConfigured(c.env)) return c.json({ error: 'Gmail connect is not configured on this server' }, 501)
+  const b = await body<{ codeChallenge: string }>(c)
+  const challenge = String(b.codeChallenge ?? '')
+  if (!CHALLENGE_RE.test(challenge)) return c.json({ error: 'Bad request' }, 400)
+  await enforceRateLimit(c.env, `gmail-link:${c.get('userId')}`, 10, 3600e3)
+  const state = randomToken(24)
+  await saveOAuthState(c.env, { state, userId: c.get('userId'), mode: 'gmail', codeChallenge: challenge })
+  return c.json({ url: `${c.env.PUBLIC_URL}/auth/google/continue?state=${state}` })
+})
+
+/** Step 2: same user + PKCE verifier → store the Gmail connection. */
+app.post('/mail/gmail/complete', auth, async (c) => {
+  const userId = c.get('userId')
+  const b = await body<{ code: string; codeVerifier: string }>(c)
+  const row = await takeAuthCode(c.env, String(b.code ?? ''), 'gmail')
+  if (!row || row.user_id !== userId || !row.payload_enc || !(await verifyPkce(String(b.codeVerifier ?? ''), row.code_challenge))) {
+    throw new AuthError('This Gmail link has expired. Try connecting again.', 401)
+  }
+  const { refreshToken, accessToken } = JSON.parse(await decrypt(c.env, row.payload_enc)) as { refreshToken: string; accessToken: string }
+  const profile = await getProfile(accessToken)
+  const previous = await getMailConnection(c.env, userId)
+  if (previous) await revokeMailConnection(c.env, previous)
+  await upsertMailConnection(c.env, {
+    user_id: userId,
+    provider: 'gmail',
+    email: profile.emailAddress,
+    refresh_token_enc: await encrypt(c.env, refreshToken),
+    history_id: profile.historyId,
+  })
+  if (c.env.GMAIL_PUBSUB_TOPIC) {
+    const w = await startWatch(c.env, accessToken).catch((e) => (console.error('gmail watch failed', e), null))
+    if (w) await c.env.DB.prepare('UPDATE mail_connections SET watch_expires_at = ? WHERE user_id = ? AND provider = ?').bind(Number(w.expiration), userId, 'gmail').run()
+  }
+  c.executionCtx.waitUntil(backfill(c.env, userId).catch((e) => console.error('backfill failed', e)))
+  return c.json({ ok: true, email: profile.emailAddress })
+})
+
 app.post('/mail/sync', auth, async (c) => {
+  await enforceRateLimit(c.env, `mail-sync:${c.get('userId')}`, 30, 3600e3)
   const results = await syncHistory(c.env, c.get('userId'), { notify: true })
   return c.json({ imported: results.filter((r) => r.status === 'imported').length })
 })
 
+/** Disconnect revokes the Google grant, not just our copy of it. */
 app.delete('/mail/gmail', auth, async (c) => {
+  const conn = await getMailConnection(c.env, c.get('userId'))
+  if (conn) await revokeMailConnection(c.env, conn)
   await deleteMailConnection(c.env, c.get('userId'), 'gmail')
   return c.json({ ok: true })
 })
 
-/** Google Cloud Pub/Sub push subscription endpoint for Gmail watch notifications. */
+/** Google Cloud Pub/Sub push endpoint for Gmail watch notifications (OIDC-authenticated). */
 app.post('/gmail/push', async (c) => {
-  if (!c.env.PUBSUB_VERIFY_TOKEN || c.req.query('token') !== c.env.PUBSUB_VERIFY_TOKEN) return c.text('forbidden', 403)
-  const body = await c.req.json<{ message?: { data?: string } }>()
-  const data = body.message?.data ? (JSON.parse(atob(body.message.data)) as { emailAddress: string; historyId: string }) : null
-  if (!data) return c.body(null, 204)
+  if (!(await verifyPubSubRequest(c.env, c.req.header('authorization')))) return c.text('forbidden', 403)
+  const b = await body<{ message?: { data?: string } }>(c)
+  let data: { emailAddress?: string } | null = null
+  try {
+    data = b.message?.data ? (JSON.parse(atob(b.message.data)) as { emailAddress?: string }) : null
+  } catch {
+    data = null
+  }
+  if (!data?.emailAddress || typeof data.emailAddress !== 'string') return c.body(null, 204)
   const conns = await getMailConnectionsByEmail(c.env, data.emailAddress)
   c.executionCtx.waitUntil(Promise.all(conns.map((conn) => syncHistory(c.env, conn.user_id, { notify: true }).catch((e) => console.error('push sync failed', e)))))
   return c.body(null, 204)
 })
 
-// ---- dev helpers ----------------------------------------------------------------------------
+// ---- dev helpers ------------------------------------------------------------------------------
 
 /** Simulate a bank alert email (runs the real parse → inbox → push pipeline). */
 app.post('/dev/ingest', auth, async (c) => {
-  if (!isDev(c.env)) return c.json({ error: 'dev mode only' }, 403)
-  const body = await c.req.json<{ from: string; subject: string; text: string; notify?: boolean }>()
+  if (!isDev(c.env)) return c.json({ error: 'Not found' }, 404)
+  const b = await body<{ from: string; subject: string; text: string; notify?: boolean }>(c)
   const result = await ingestEmail(
     c.env,
     c.get('userId'),
-    { messageId: `dev-${crypto.randomUUID()}`, from: body.from, subject: body.subject, text: body.text, date: Date.now(), source: 'dev' },
-    { notify: body.notify ?? true },
+    { messageId: `dev-${crypto.randomUUID()}`, from: String(b.from ?? ''), subject: String(b.subject ?? ''), text: String(b.text ?? ''), date: Date.now(), source: 'dev' },
+    { notify: b.notify ?? true },
   )
   return c.json(result)
 })
 
 app.post('/dev/renotify/:id', auth, async (c) => {
-  if (!isDev(c.env)) return c.json({ error: 'dev mode only' }, 403)
+  if (!isDev(c.env)) return c.json({ error: 'Not found' }, 404)
   const row = await c.env.DB.prepare('SELECT txn_json FROM inbox WHERE id = ? AND user_id = ?').bind(c.req.param('id')!, c.get('userId')).first<{ txn_json: string }>()
   if (!row) return c.json({ error: 'not found' }, 404)
   return c.json({ notified: await notifyTxn(c.env, c.get('userId'), JSON.parse(row.txn_json)) })
