@@ -16,3 +16,4 @@ coverage/
 # generated web build
 apps/mobile/public/livestore/
 apps/mobile/dist/
+.secrets/

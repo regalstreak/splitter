@@ -17,6 +17,7 @@ import { useMe } from '../../../lib/session.ts'
 import { useGroupStore, useUserStore } from '../../../lib/stores.ts'
 import { fonts, radius, useTheme } from '../../../theme/index.tsx'
 import { Keypad, useShake } from '../../../ui/keypad.tsx'
+import { RangePicker } from '../../../ui/rangePicker.tsx'
 import { Header, toast } from '../../../ui/layout.tsx'
 import { rise } from '../../../ui/motion.ts'
 import { Avatar, Button, Chip, Empty, Segmented, Tap, Text } from '../../../ui/primitives.tsx'
@@ -128,6 +129,7 @@ const ExpenseForm = ({ groupId, txn, expenseId, moveFrom, canMove }: { groupId: 
   const [description, setDescription] = useState(existing?.description ?? txn?.merchant ?? '')
   const [category, setCategory] = useState<string | null>(existing?.category ?? txn?.category ?? null)
   const [spentAt, setSpentAt] = useState(existing?.spentAt ?? txn?.occurredAt ?? Date.now())
+  const [pickingDate, setPickingDate] = useState(false)
   const sourcePayer = existingSplits.find((s) => s.role === 'payer')?.memberId
   const [payer, setPayer] = useState<string | null>((sourcePayer && mapId(sourcePayer)) || myMemberId)
   // people who don't exist in the new group: fall back to an equal split among those who do
@@ -356,15 +358,31 @@ const ExpenseForm = ({ groupId, txn, expenseId, moveFrom, canMove }: { groupId: 
                 When
               </Text>
               <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                {[
-                  { label: 'Today', at: Date.now() },
-                  { label: 'Yesterday', at: Date.now() - 864e5 },
-                  ...(txn && startOfDay(txn.occurredAt) < startOfDay(Date.now() - 864e5) ? [{ label: shortDate(txn.occurredAt), at: txn.occurredAt }] : []),
-                ].map((d) => (
-                  <Chip key={d.label} label={d.label} icon="calendar-outline" selected={startOfDay(spentAt) === startOfDay(d.at)} onPress={() => setSpentAt(d.at)} />
-                ))}
-                <Chip label="−1 day" onPress={() => setSpentAt(spentAt - 864e5)} />
+                {(() => {
+                  const today = startOfDay(Date.now())
+                  const day = startOfDay(spentAt)
+                  const other = day !== today && day !== today - 864e5
+                  return (
+                    <>
+                      <Chip label="Today" selected={day === today} onPress={() => setSpentAt(Date.now())} />
+                      <Chip label="Yesterday" selected={day === today - 864e5} onPress={() => setSpentAt(Date.now() - 864e5)} />
+                      <Chip label={other ? shortDate(spentAt) : 'Pick a date'} icon="calendar-outline" selected={other} onPress={() => setPickingDate(true)} />
+                    </>
+                  )
+                })()}
               </View>
+              <RangePicker
+                single
+                title="When was it?"
+                visible={pickingDate}
+                initial={{ start: spentAt, end: spentAt + 1 }}
+                onClose={() => setPickingDate(false)}
+                onApply={(dayStart) => {
+                  // keep the time of day, move the date
+                  setSpentAt(dayStart + (spentAt - startOfDay(spentAt)))
+                  setPickingDate(false)
+                }}
+              />
             </View>
 
             {moveFrom && unmatched.length ? (

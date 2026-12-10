@@ -136,6 +136,6 @@ export const registerPages = <V extends object>(app: Hono<{ Bindings: Env; Varia
   app.get('/.well-known/assetlinks.json', (c) => {
     const prints = (c.env.ANDROID_CERT_SHA256 ?? '').split(',').map((s) => s.trim()).filter(Boolean)
     if (!prints.length) return c.json({ error: 'Not configured' }, 404)
-    return c.json([{ relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: 'com.regalstreak.splitter', sha256_cert_fingerprints: prints } }])
+    return c.json([{ relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: 'me.neilagarwal.splitter', sha256_cert_fingerprints: prints } }])
   })
 }

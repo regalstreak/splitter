@@ -34,6 +34,6 @@ keys or decisions that only the owner can make.
 | 7 | Email Routing catch-all on the domain → Worker | "forward your bank alerts" address | Cloudflare dashboard |
 | 8 | Apple Developer account, Team ID | App Store, Sign in with Apple, universal links | `APPLE_TEAM_ID`, EAS |
 | 9 | Google Play developer account + app signing SHA-256 | Play Store, app links | `ANDROID_CERT_SHA256`, EAS |
-| 10 | Expo account (EAS) + access token, FCM key | builds, push notifications | `EXPO_ACCESS_TOKEN`, EAS credentials |
+| 10 | Expo account (EAS) + access token, FCM key | builds, push notifications | `EXPO_ACCESS_TOKEN`, EAS credentials. Firebase is on project `gosplitter-app` (Android app `me.neilagarwal.splitter`, `apps/mobile/google-services.json`). FCM V1 key: `.secrets/fcm-service-account.json` (service account `fcm-sender`) → upload with `eas credentials` → Android → FCM V1. |
 | 11 | Reviewer email + 6-digit code | store review | `REVIEW_LOGIN` |
 | 12 | Store listing: description, screenshots, support URL, privacy answers | store submission | App Store Connect / Play Console |

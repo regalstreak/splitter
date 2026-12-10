@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "10614910846",
+    "project_id": "gosplitter-app",
+    "storage_bucket": "gosplitter-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:10614910846:android:2b01c4f740682b6dbf0d2f",
+        "android_client_info": {
+          "package_name": "me.neilagarwal.splitter"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "10614910846-07124e0pegfgg6ph7tdaktv76jn0fl7e.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC1zGyrrYtNq6nh4VzEGQMYfndzgwfPlxQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "10614910846-07124e0pegfgg6ph7tdaktv76jn0fl7e.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -43,19 +43,23 @@ const monthGrid = (month: number) => {
 }
 
 /**
- * A calendar sheet for picking a date range: tap the first day, then the last.
- * Returns [start, endExclusive) in local time.
+ * A calendar sheet. Range mode: tap the first day, then the last; returns [start, endExclusive).
+ * Single mode: tapping a day picks it straight away (start = that day's midnight).
  */
 export const RangePicker = ({
   visible,
   initial,
   onClose,
   onApply,
+  single = false,
+  title,
 }: {
   visible: boolean
   initial: { start: number; end: number } | null
   onClose: () => void
   onApply: (start: number, endExclusive: number) => void
+  single?: boolean
+  title?: string
 }) => {
   const t = useTheme()
   const insets = useSafeAreaInsets()
@@ -79,6 +83,12 @@ export const RangePicker = ({
   const canNext = addMonths(month, 1) <= today
 
   const pick = (day: number) => {
+    if (single) {
+      setStart(day)
+      setEnd(day)
+      onApply(day, day + DAY)
+      return
+    }
     if (start === null || end !== null) {
       setStart(day)
       setEnd(null)
@@ -89,13 +99,18 @@ export const RangePicker = ({
     }
   }
 
-  const summary = start === null ? 'Pick the first day' : end === null ? `${rangeLabel(start, start + DAY)} · now pick the last day` : rangeLabel(start, end + DAY)
+  const summary =
+    start === null ? 'Pick the first day' : end === null ? `${rangeLabel(start, start + DAY)} · now pick the last day` : rangeLabel(start, end + DAY)
   const monthTitle = new Date(month).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={{ flex: 1, justifyContent: wide ? 'center' : 'flex-end', alignItems: 'center' }}>
-        <Pressable accessibilityLabel="Close" onPress={onClose} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: t.overlay }} />
+        <Pressable
+          accessibilityLabel="Close"
+          onPress={onClose}
+          style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: t.overlay }}
+        />
         <View
           style={{
             width: '100%',
@@ -109,6 +124,11 @@ export const RangePicker = ({
             gap: 16,
           }}
         >
+          {title ? (
+            <Text variant="eyebrow" tone="accent">
+              {title}
+            </Text>
+          ) : null}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <Text variant="heading" style={{ flex: 1 }}>
               {monthTitle}
@@ -172,23 +192,29 @@ export const RangePicker = ({
             ))}
           </View>
 
-          <Text variant="body" tone="secondary" style={{ textAlign: 'center' }}>
-            {summary}
-          </Text>
+          {single ? (
+            <Button title="Cancel" variant="secondary" size="md" onPress={onClose} />
+          ) : (
+            <>
+              <Text variant="body" tone="secondary" style={{ textAlign: 'center' }}>
+                {summary}
+              </Text>
 
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <Button title="Cancel" variant="secondary" size="md" style={{ flex: 1 }} onPress={onClose} />
-            <Button
-              title="Apply"
-              size="md"
-              style={{ flex: 1 }}
-              disabled={start === null}
-              onPress={() => {
-                if (start === null) return
-                onApply(start, (end ?? start) + DAY)
-              }}
-            />
-          </View>
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <Button title="Cancel" variant="secondary" size="md" style={{ flex: 1 }} onPress={onClose} />
+                <Button
+                  title="Apply"
+                  size="md"
+                  style={{ flex: 1 }}
+                  disabled={start === null}
+                  onPress={() => {
+                    if (start === null) return
+                    onApply(start, (end ?? start) + DAY)
+                  }}
+                />
+              </View>
+            </>
+          )}
         </View>
       </View>
     </Modal>

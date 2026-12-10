@@ -27,13 +27,14 @@
       "usesAppleSignIn": true
     },
     "android": {
-      "package": "com.regalstreak.splitter",
+      "package": "me.neilagarwal.splitter",
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0E2268"
-      }
+      },
+      "googleServicesFile": "./google-services.json"
     },
     "plugins": [
       "expo-router",
