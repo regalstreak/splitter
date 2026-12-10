@@ -131,7 +131,7 @@ export const registerPages = <V extends object>(app: Hono<{ Bindings: Env; Varia
   // https://<domain>/j/<code> opens the installed app (universal links / app links)
   app.get('/.well-known/apple-app-site-association', (c) => {
     if (!c.env.APPLE_TEAM_ID) return c.json({ error: 'Not configured' }, 404)
-    return c.json({ applinks: { details: [{ appIDs: [`${c.env.APPLE_TEAM_ID}.me.neilagarwal.splitter`, `${c.env.APPLE_TEAM_ID}.com.regalstreak.splitter`], components: [{ '/': '/j/*' }] }] } })
+    return c.json({ applinks: { details: [{ appIDs: [`${c.env.APPLE_TEAM_ID}.me.neilagarwal.splitter`], components: [{ '/': '/j/*' }] }] } })
   })
   app.get('/.well-known/assetlinks.json', (c) => {
     const prints = (c.env.ANDROID_CERT_SHA256 ?? '').split(',').map((s) => s.trim()).filter(Boolean)

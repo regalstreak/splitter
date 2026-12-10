@@ -39,7 +39,7 @@ keys or decisions that only the owner can make.
 | 12 | Store listing: description, screenshots, support URL, privacy answers | store submission | App Store Connect / Play Console |
 
 ## App identifiers
-- Android package / iOS bundle ID: `me.neilagarwal.splitter` (was `com.regalstreak.splitter`; the server still accepts the old one for Apple sign-in and universal links during the switch).
+- Android package / iOS bundle ID: `me.neilagarwal.splitter` (was `com.regalstreak.splitter`, now retired).
 - EAS project `@dhaiwat10/splitter`. Android release keystore: `.secrets/splitter-android.jks` (+ `.keystore.txt`), also uploaded to EAS as "Splitter release key". Its SHA-256 is `ANDROID_CERT_SHA256` in wrangler.jsonc.
 - iOS: Apple team SBX85HC7ML (Dhaiwat Pandya, Individual). The new bundle ID needs an App ID + profile from the first `eas build -p ios` (Apple login) and a new App Store Connect app; put its id back in eas.json `submit.production.ios.ascAppId`.
 
