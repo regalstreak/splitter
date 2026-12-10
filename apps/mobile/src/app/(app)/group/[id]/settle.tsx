@@ -3,7 +3,7 @@ import { formatMoney, parseAmount, upiPayUrl } from '@splitter/core'
 import * as Haptics from 'expo-haptics'
 import { router, useLocalSearchParams } from 'expo-router'
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, Alert, AppState, Linking, ScrollView, View } from 'react-native'
+import { ActivityIndicator, Alert, AppState, Linking, Platform, ScrollView, View } from 'react-native'
 import Animated, { FadeIn } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
@@ -99,10 +99,16 @@ const Settle = ({ id }: { id: string }) => {
   const payViaUpi = async () => {
     if (!payee?.upiVpa) return
     const url = upiPayUrl({ vpa: payee.upiVpa, name: payee.name, amount: minor, note: `Splitter · ${summary?.name ?? ''}`.trim(), currency })
-    const can = await Linking.canOpenURL(url).catch(() => false)
-    if (!can) return toast('No UPI app found on this device', 'alert-circle')
+    // Android 11+ hides other apps from canOpenURL unless the manifest declares them, so it says
+    // "no" even with GPay installed. Just try to open the link; a failure means no UPI app.
+    if (Platform.OS !== 'android' && !(await Linking.canOpenURL(url).catch(() => false))) return toast('No UPI app found on this device', 'alert-circle')
     pendingUpi.current = true
-    await Linking.openURL(url)
+    try {
+      await Linking.openURL(url)
+    } catch {
+      pendingUpi.current = false
+      toast('No UPI app found on this device', 'alert-circle')
+    }
   }
 
   if (!summary || !me) return null
