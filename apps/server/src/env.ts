@@ -15,6 +15,8 @@ export type Env = {
   WEB_URL?: string
   INBOUND_EMAIL_DOMAIN: string
   GOOGLE_CLIENT_ID: string
+  /** "1" lets users link Gmail (restricted scope: needs Google verification + CASA). Off: forwarding only. */
+  GMAIL_CONNECT?: string
   GMAIL_PUBSUB_TOPIC: string
   /** Audience configured on the Pub/Sub push subscription (OIDC token `aud`). */
   PUBSUB_AUDIENCE: string

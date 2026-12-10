@@ -18,7 +18,7 @@ import { Button, Input, Tap, Text } from '../ui/primitives.tsx'
 
 const PAGES: { title: string; body: string }[] = [
   { title: 'Card swiped? Split it from the notification.', body: 'One tap sends it to your flat. No typing.' },
-  { title: 'Your bank alerts become your spend log.', body: 'Connect Gmail or forward alerts. HDFC, Axis, ICICI, SBI and more.' },
+  { title: 'Your bank alerts become your spend log.', body: 'Forward your alerts to Splitter. HDFC, Axis, ICICI, SBI and more.' },
   { title: 'Only your share counts.', body: 'Split a ₹3,000 dinner four ways and you spent ₹750. Budgets agree.' },
 ]
 const PAGE_MS = 4200

@@ -14,6 +14,8 @@ const API = 'https://gmail.googleapis.com/gmail/v1/users/me'
 export const GMAIL_SCOPE = 'https://www.googleapis.com/auth/gmail.readonly'
 
 export const googleConfigured = (env: Env) => Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET)
+/** Linking new Gmail accounts. Sign-in with Google never needs this (openid/email/profile only). */
+export const gmailConnectEnabled = (env: Env) => googleConfigured(env) && env.GMAIL_CONNECT === '1'
 
 export const exchangeCode = async (env: Env, code: string, redirectUri: string) => {
   const res = await fetch('https://oauth2.googleapis.com/token', {

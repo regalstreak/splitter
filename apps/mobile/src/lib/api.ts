@@ -72,6 +72,7 @@ export type PublicUser = { id: string; name: string; email: string | null; upiVp
 
 export type MailStatus = {
   googleConfigured: boolean
+  gmailConnect: boolean
   gmail: { email: string; status: string; lastSyncAt: number | null; lastError: string | null; push: boolean } | null
   forwarding: { address: string; confirmation: { code: string; link: string | null; received_at: number } | null }
 }

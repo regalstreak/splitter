@@ -30,7 +30,7 @@ keys or decisions that only the owner can make.
 | 3 | Resend API key + verified sender (e.g. `login@splitter.app`) | email sign-in codes | `RESEND_API_KEY`, `EMAIL_FROM` |
 | 4 | Legal name + support email | privacy / terms / store listings | `LEGAL_ENTITY`, `SUPPORT_EMAIL` |
 | 5 | Google Cloud OAuth client (web) + consent screen | Google sign-in, Gmail import | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
-| 6 | Gmail verification (restricted scope, security assessment) | Gmail import for more than 100 test users | Google Cloud console |
+| 6 | Gmail verification (restricted scope, ~$540/yr CASA assessment) | Direct Gmail connect. **Skipped:** `GMAIL_CONNECT=0`, users forward alerts to `t_<token>@gosplitter.com` instead (Cloudflare Email Routing catch-all → Worker). Set `GMAIL_CONNECT=1` only after verification. | Google Cloud console |
 | 7 | Email Routing catch-all on the domain → Worker | "forward your bank alerts" address | Cloudflare dashboard |
 | 8 | Apple Developer account, Team ID | App Store, Sign in with Apple, universal links | `APPLE_TEAM_ID`, EAS |
 | 9 | Google Play developer account + app signing SHA-256 | Play Store, app links | `ANDROID_CERT_SHA256`, EAS |

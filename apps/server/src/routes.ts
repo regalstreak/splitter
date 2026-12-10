@@ -51,7 +51,7 @@ import {
   type UserRow,
 } from './db.ts'
 import { isDev, type Env, webUrl } from './env.ts'
-import { backfill, decodeIdToken, exchangeCode, getProfile, GMAIL_SCOPE, googleConfigured, revokeMailConnection, startWatch, syncHistory } from './gmail.ts'
+import { backfill, decodeIdToken, exchangeCode, getProfile, GMAIL_SCOPE, gmailConnectEnabled, googleConfigured, revokeMailConnection, startWatch, syncHistory } from './gmail.ts'
 import { verifyPubSubRequest } from './inbound-auth.ts'
 import { consentInfo, decideConsent, listConnections, revokeAllConnections, startAuthorize } from './oauth.ts'
 import { registerPages } from './pages.ts'
@@ -481,6 +481,7 @@ app.get('/mail', auth, async (c) => {
   ])
   return c.json({
     googleConfigured: googleConfigured(c.env),
+    gmailConnect: gmailConnectEnabled(c.env),
     gmail: gmail ? { email: gmail.email, status: gmail.status, lastSyncAt: gmail.last_sync_at, lastError: gmail.last_error, push: Boolean(gmail.watch_expires_at) } : null,
     forwarding: { address: `t_${user!.inbound_token}@${c.env.INBOUND_EMAIL_DOMAIN}`, confirmation: code ?? null },
   })
@@ -488,7 +489,7 @@ app.get('/mail', auth, async (c) => {
 
 /** Step 1 of connecting Gmail: a short-lived, pre-authorised state bound to this user + PKCE. */
 app.post('/mail/gmail/link', auth, async (c) => {
-  if (!googleConfigured(c.env)) return c.json({ error: 'Gmail connect is not configured on this server' }, 501)
+  if (!gmailConnectEnabled(c.env)) return c.json({ error: 'Connecting Gmail is turned off. Forward your bank alerts instead.' }, 501)
   const b = await body<{ codeChallenge: string; client?: string }>(c)
   const challenge = String(b.codeChallenge ?? '')
   if (!CHALLENGE_RE.test(challenge)) return c.json({ error: 'Bad request' }, 400)

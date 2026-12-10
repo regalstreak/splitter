@@ -139,7 +139,7 @@ export default function Me() {
         <Row
           left={<Tile icon="mail" size={40} />}
           title="Mail & bank alerts"
-          subtitle="Gmail or forwarding address"
+          subtitle="Forward bank alerts to Splitter"
           right={<Ionicons name="chevron-forward" size={18} color={t.textTertiary} />}
           onPress={() => router.push('/mail')}
         />

@@ -55,6 +55,7 @@
     "WEB_URL": "https://gosplitter.com",
     "WEB_ORIGINS": "https://gosplitter.com",
     "INBOUND_EMAIL_DOMAIN": "gosplitter.com",
+    "GMAIL_CONNECT": "0",
     "GOOGLE_CLIENT_ID": "10614910846-07124e0pegfgg6ph7tdaktv76jn0fl7e.apps.googleusercontent.com",
     "GMAIL_PUBSUB_TOPIC": "projects/gosplitter-app/topics/gmail-push",
     "PUBSUB_AUDIENCE": "https://api.gosplitter.com/gmail/push",
