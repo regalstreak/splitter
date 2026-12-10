@@ -8,7 +8,7 @@ import { DayHeader, FeedRow } from '../../features/rows.tsx'
 import { monthKey, monthLabel, monthRange, shiftMonth, startOfDay } from '../../lib/dates.ts'
 import { useFeed, type FeedItem } from '../../lib/spend.ts'
 import { useTheme } from '../../theme/index.tsx'
-import { Header } from '../../ui/layout.tsx'
+import { Header, usePageLayout } from '../../ui/layout.tsx'
 import { Chip, Empty, IconButton, Input } from '../../ui/primitives.tsx'
 
 const FILTERS = [
@@ -87,12 +87,13 @@ export default function Transactions() {
     return out
   }, [feed, q, filter, range, params.category])
 
+  const page = usePageLayout('wide')
   const title = params.category ? categoryOf(params.category).label : 'Transactions'
 
   return (
-    <View style={{ flex: 1, backgroundColor: t.bg }}>
+    <View style={{ flex: 1, backgroundColor: t.bg }} onLayout={page.onLayout}>
       <Header title={title} right={<IconButton icon="add" label="Add spend" onPress={() => router.push('/txn/new')} />} />
-      <View style={{ paddingHorizontal: 20, gap: 12, paddingBottom: 6 }}>
+      <View style={{ paddingHorizontal: page.pad, gap: 12, paddingBottom: 6 }}>
         <Input testID="txn-search" placeholder="Place, group, card, date or amount" value={q} onChangeText={setQ} clearButtonMode="while-editing" style={{ height: 46 }} />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
           <Chip label="Any time" icon="calendar-outline" selected={!range} onPress={() => setRange(null)} />
@@ -112,7 +113,7 @@ export default function Transactions() {
         data={rows}
         keyExtractor={(i) => i.key}
         getItemType={(i) => i.kind}
-        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 60 }}
+        contentContainerStyle={{ paddingHorizontal: page.pad, paddingBottom: 60 }}
         ListEmptyComponent={<Empty title="Nothing here" body={q ? 'Try a different search.' : 'Connect your mail or add a spend by hand.'} />}
         renderItem={({ item }) => (item.kind === 'day' ? <DayHeader at={item.at} /> : <FeedRow item={item.item} />)}
       />

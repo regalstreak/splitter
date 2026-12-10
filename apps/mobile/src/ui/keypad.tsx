@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons'
 import * as Haptics from 'expo-haptics'
-import { Pressable, Text as RNText, View } from 'react-native'
+import { useEffect, useRef } from 'react'
+import { Platform, Pressable, Text as RNText, View } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated'
 
 import { fonts, useTheme } from '../theme/index.tsx'
@@ -51,7 +52,37 @@ const Key = ({ k, onPress }: { k: string; onPress: (k: string) => void }) => {
   )
 }
 
-export const Keypad = ({ value, onChange }: { value: string; onChange: (v: string) => void }) => (
+/**
+ * Web: the keyboard drives the keypad too (digits, '.', Backspace, Enter to continue), unless the
+ * focus is in a text field.
+ */
+const useKeyboardEntry = (value: string, onChange: (v: string) => void, onSubmit?: () => void) => {
+  const latest = useRef({ value, onChange, onSubmit })
+  latest.current = { value, onChange, onSubmit }
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      const { value: v, onChange: change, onSubmit: submit } = latest.current
+      const key = /^[0-9]$/.test(e.key) ? e.key : e.key === '.' || e.key === ',' ? '.' : e.key === 'Backspace' ? '⌫' : null
+      if (key) {
+        e.preventDefault()
+        change(applyKey(v, key))
+      } else if (e.key === 'Enter' && submit) {
+        e.preventDefault()
+        submit()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+}
+
+export const Keypad = ({ value, onChange, onSubmit }: { value: string; onChange: (v: string) => void; onSubmit?: () => void }) => {
+  useKeyboardEntry(value, onChange, onSubmit)
+  return (
   <View style={{ gap: 4 }}>
     {[0, 1, 2, 3].map((row) => (
       <View key={row} style={{ flexDirection: 'row', gap: 4 }}>
@@ -61,7 +92,8 @@ export const Keypad = ({ value, onChange }: { value: string; onChange: (v: strin
       </View>
     ))}
   </View>
-)
+  )
+}
 
 /** Big amount display that wiggles when input is rejected. */
 export const useShake = () => {

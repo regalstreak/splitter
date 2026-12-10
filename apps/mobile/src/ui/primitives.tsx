@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons'
 import * as Haptics from 'expo-haptics'
-import { forwardRef, type ComponentProps, type ReactNode } from 'react'
+import { forwardRef, useState, type ComponentProps, type ReactNode } from 'react'
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   StyleSheet,
   Switch,
@@ -75,7 +76,15 @@ export const Text = ({ variant = 'body', tone = 'primary', style, ...rest }: Tex
 
 // ---- Pressables ---------------------------------------------------------------------------
 
-/** Pressable that dips (no spring, no overshoot) with an optional haptic tick. */
+/** Web hover wash: a whisper of the ink over whatever the control already is. */
+export const hoverWash = (scheme: 'dark' | 'light') => (scheme === 'light' ? 'rgba(13,17,26,0.055)' : 'rgba(255,255,255,0.09)')
+
+/**
+ * Pressable that dips (no spring, no overshoot) with an optional haptic tick.
+ *
+ * On the web it also gets a pointer cursor and — where `hoverFill` is passed — a hover wash that
+ * sits under the content, so rows and buttons answer the mouse like a real desktop app.
+ */
 export const Tap = ({
   children,
   style,
@@ -84,6 +93,9 @@ export const Tap = ({
   onPress,
   disabled,
   containerStyle,
+  hoverFill,
+  hoverRadius = radius.md,
+  hoverInset = 0,
   ...rest
 }: Omit<PressableProps, 'style'> & {
   style?: StyleProp<ViewStyle>
@@ -91,15 +103,31 @@ export const Tap = ({
   containerStyle?: StyleProp<ViewStyle>
   scaleTo?: number
   haptic?: 'light' | 'medium' | 'none' | 'select'
+  /** web: a wash behind the content while the pointer is over the control */
+  hoverFill?: string
+  /** web: corner radius of that wash (match the control's own radius) */
+  hoverRadius?: number
+  /** web: how far the wash extends left and right past the control (for edge-to-edge rows) */
+  hoverInset?: number
   children: ReactNode
 }) => {
   const p = useSharedValue(0)
+  const [hovered, setHovered] = useState(false)
+  const web = Platform.OS === 'web'
   const animated = useAnimatedStyle(() => ({ opacity: 1 - p.value * 0.18, transform: [{ scale: 1 - p.value * (1 - scaleTo) }] }))
   return (
     <Pressable
       {...rest}
-      style={containerStyle}
+      style={[containerStyle, web ? { cursor: disabled ? 'auto' : 'pointer' } : null]}
       disabled={disabled}
+      onHoverIn={(e) => {
+        if (web) setHovered(true)
+        rest.onHoverIn?.(e)
+      }}
+      onHoverOut={(e) => {
+        if (web) setHovered(false)
+        rest.onHoverOut?.(e)
+      }}
       onPressIn={(e) => {
         p.value = withTiming(1, { duration: 90 })
         rest.onPressIn?.(e)
@@ -115,7 +143,10 @@ export const Tap = ({
         onPress?.(e)
       }}
     >
-      <Animated.View style={[animated, style, disabled ? { opacity: 0.4 } : null]}>{children}</Animated.View>
+      <Animated.View style={[animated, style, disabled ? { opacity: 0.4 } : null]}>
+        {web && hovered && hoverFill ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: -hoverInset, right: -hoverInset, backgroundColor: hoverFill, borderRadius: hoverRadius }} /> : null}
+        {children}
+      </Animated.View>
     </Pressable>
   )
 }
@@ -146,6 +177,8 @@ export const Button = ({ title, onPress, variant = 'primary', size = 'lg', icon,
       onPress={onPress}
       disabled={disabled || loading}
       haptic={variant === 'primary' ? 'medium' : 'light'}
+      hoverFill={hoverWash(t.scheme)}
+      hoverRadius={radius.pill}
       style={[
         {
           height,
@@ -197,6 +230,8 @@ export const IconButton = ({
       accessibilityRole="button"
       accessibilityLabel={label}
       scaleTo={0.92}
+      hoverFill={tone === 'clear' ? undefined : hoverWash(t.scheme)}
+      hoverRadius={size / 2}
       style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}
     >
       <Ionicons name={icon} size={size * 0.5} color={fg} />
@@ -321,6 +356,8 @@ export const Chip = ({
       onPress={onPress}
       haptic="select"
       scaleTo={0.95}
+      hoverFill={hoverWash(t.scheme)}
+      hoverRadius={radius.pill}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected }}
@@ -348,19 +385,20 @@ export const Segmented = <T extends string>({ options, value, onChange }: { opti
       {options.map((o) => {
         const active = o.value === value
         return (
-          <Pressable
+          <Tap
             key={o.value}
             accessibilityRole="button"
             accessibilityLabel={o.label}
             accessibilityState={{ selected: active }}
-            onPress={() => {
-              Haptics.selectionAsync()
-              onChange(o.value)
-            }}
+            haptic="select"
+            scaleTo={0.96}
+            hoverFill={active ? undefined : hoverWash(t.scheme)}
+            hoverRadius={radius.pill}
+            onPress={() => onChange(o.value)}
             style={{ paddingHorizontal: 16, height: 34, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: active ? t.accent : t.surface2 }}
           >
             <RNText style={{ color: active ? t.accentText : t.text, fontFamily: fonts.display, fontSize: 13 }}>{o.label}</RNText>
-          </Pressable>
+          </Tap>
         )
       })}
     </View>
@@ -429,6 +467,7 @@ export const Row = ({
   onPress?: () => void
   testID?: string
 }) => {
+  const t = useTheme()
   const body = (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 13 }}>
       {left}
@@ -446,7 +485,7 @@ export const Row = ({
     </View>
   )
   return onPress ? (
-    <Tap testID={testID} onPress={onPress} scaleTo={0.99} haptic="none" accessibilityRole="button" accessibilityLabel={title}>
+    <Tap testID={testID} onPress={onPress} scaleTo={0.99} haptic="none" hoverFill={hoverWash(t.scheme)} hoverRadius={radius.md} hoverInset={12} accessibilityRole="button" accessibilityLabel={title}>
       {body}
     </Tap>
   ) : (

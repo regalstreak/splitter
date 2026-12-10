@@ -7,6 +7,7 @@ import { Pressable, Text as RNText, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { fonts, useTheme } from '../../../theme/index.tsx'
+import { useDesktop } from '../../../ui/desktop.tsx'
 import { Tap } from '../../../ui/primitives.tsx'
 
 const ICONS: Record<string, [keyof typeof Ionicons.glyphMap, keyof typeof Ionicons.glyphMap]> = {
@@ -40,6 +41,7 @@ const TabItem = ({ name, label, focused, onPress }: { name: string; label: strin
 const TabBar = ({ state, descriptors, navigation }: BottomTabBarProps) => {
   const t = useTheme()
   const insets = useSafeAreaInsets()
+  const desktop = useDesktop()
   const items = state.routes.map((route, index) => (
     <TabItem
       key={route.key}
@@ -52,6 +54,8 @@ const TabBar = ({ state, descriptors, navigation }: BottomTabBarProps) => {
       }}
     />
   ))
+  // Desktop has the sidebar: no tab bar, no floating + button.
+  if (desktop) return null
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
       {/* content fades into the ground behind the bar */}

@@ -12,8 +12,9 @@ import { monthKey, monthLabel } from "../../../../lib/dates.ts";
 import { useGroupSummary } from "../../../../lib/hub.tsx";
 import { usePrefs } from "../../../../lib/prefs.ts";
 import { useGroupStore } from "../../../../lib/stores.ts";
-import { fonts } from "../../../../theme/index.tsx";
+import { fonts, useTheme } from "../../../../theme/index.tsx";
 import { GroupCover } from "../../../../ui/art.tsx";
+import { useAsideColumn, useDesktopPage } from "../../../../ui/desktop.tsx";
 import { Header, ListScreen, Money, Screen } from "../../../../ui/layout.tsx";
 import { fadeBody, rise } from "../../../../ui/motion.ts";
 import {
@@ -25,6 +26,7 @@ import {
   SectionHeader,
   Segmented,
   Tap,
+  hoverWash,
   Text,
 } from "../../../../ui/primitives.tsx";
 
@@ -93,6 +95,7 @@ const listNames = (names: string[]) =>
     : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 
 const GroupDetail = ({ id }: { id: string }) => {
+  const t = useTheme();
   const store = useGroupStore(id);
   const summary = useGroupSummary(id);
   const expenses = store.useQuery(expenses$);
@@ -100,9 +103,13 @@ const GroupDetail = ({ id }: { id: string }) => {
   const settlements = store.useQuery(settlements$);
   const groupCreator = store.useQuery(groupInfo$)?.createdBy;
   const hide = usePrefs((s) => s.hideAmounts);
-  const [tab, setTab] = useState<"expenses" | "balances" | "activity">(
+  const [tabState, setTab] = useState<"expenses" | "balances" | "activity">(
     "expenses",
   );
+  const asideColumn = useAsideColumn();
+  const desktopPage = useDesktopPage();
+  const asideShown = asideColumn && desktopPage;
+  const tab = asideShown && tabState === "balances" ? "expenses" : tabState;
 
   const members = summary?.members ?? [];
   const me = summary?.myMemberId ?? null;
@@ -246,7 +253,9 @@ const GroupDetail = ({ id }: { id: string }) => {
             )
           }
           haptic="none"
-          scaleTo={0.99}
+          scaleTo={desktopPage ? 1 : 0.99}
+          hoverFill={desktopPage ? hoverWash(t.scheme) : undefined}
+          hoverInset={12}
           accessibilityLabel={e.description}
         >
           <View
@@ -295,10 +304,131 @@ const GroupDetail = ({ id }: { id: string }) => {
     );
   };
 
+  // who owes whom: a tab on phones, the side panel on wide desktop windows
+  const balances = (
+            <View style={{ marginTop: 12 }}>
+              {members
+                .filter(
+                  (m) => !m.removedAt || (summary.withMe[m.id] ?? 0) !== 0,
+                )
+                .map((m, i) => {
+                  const bal = summary.debts.reduce(
+                    (s, d) =>
+                      s +
+                      (d.to === m.id
+                        ? d.amount
+                        : d.from === m.id
+                          ? -d.amount
+                          : 0),
+                    0,
+                  );
+                  return (
+                    <Animated.View key={m.id} entering={rise(i)}>
+                      {i > 0 ? <Divider inset={54} /> : null}
+                      <View
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: 14,
+                          paddingVertical: 12,
+                        }}
+                      >
+                        <Avatar name={m.name} size={40} />
+                        <View style={{ flex: 1 }}>
+                          <Text variant="bodyStrong">{nameOf(m.id)}</Text>
+                          {m.userId ? null : (
+                            <Text variant="caption" tone="secondary">
+                              Not on Splitter yet
+                            </Text>
+                          )}
+                        </View>
+                        <Text
+                          variant="label"
+                          tone={
+                            bal > 0
+                              ? "accent"
+                              : bal < 0
+                                ? "primary"
+                                : "tertiary"
+                          }
+                          style={{ fontVariant: ["tabular-nums"] }}
+                        >
+                          {bal === 0
+                            ? "settled"
+                            : `${bal > 0 ? "gets back" : m.id === me ? "owe" : "owes"} ${hide ? "••••" : formatMoney(Math.abs(bal), currency)}`}
+                        </Text>
+                      </View>
+                    </Animated.View>
+                  );
+                })}
+              <SectionHeader
+                title={
+                  summary.simplify
+                    ? "Fewest payments to settle"
+                    : "Who pays whom"
+                }
+              />
+              {summary.debts.length === 0 ? (
+                <Text variant="body" tone="secondary">
+                  Nobody owes anybody.
+                </Text>
+              ) : (
+                summary.debts.map((d, i) => {
+                  const mine = d.from === me || d.to === me;
+                  return (
+                    <View key={`${d.from}-${d.to}`}>
+                      {i > 0 ? <Divider /> : null}
+                      <View
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: 12,
+                          paddingVertical: 14,
+                        }}
+                      >
+                        <View style={{ flex: 1, gap: 2 }}>
+                          <Text variant="bodyStrong" numberOfLines={1}>
+                            {nameOf(d.from)} → {lower(nameOf(d.to))}
+                          </Text>
+                          <Money
+                            amount={d.amount}
+                            currency={currency}
+                            variant="subheading"
+                            tone={d.to === me ? "accent" : "primary"}
+                          />
+                        </View>
+                        {mine ? (
+                          <Button
+                            title="Settle"
+                            size="sm"
+                            variant={d.from === me ? "primary" : "secondary"}
+                            onPress={() =>
+                              router.push(
+                                `/group/${id}/settle?from=${d.from}&to=${d.to}&amount=${d.amount}`,
+                              )
+                            }
+                          />
+                        ) : null}
+                      </View>
+                    </View>
+                  );
+                })
+              )}
+            </View>
+  );
+
   return (
     <ListScreen
       art="flow"
       artHeight={400}
+      aside={
+        <>
+          <Text variant="eyebrow" tone="accent">
+            Balances
+          </Text>
+          {balances}
+        </>
+      }
       header={
         <Header
           title=""
@@ -416,7 +546,7 @@ const GroupDetail = ({ id }: { id: string }) => {
               onChange={setTab}
               options={[
                 { value: "expenses", label: "Expenses" },
-                { value: "balances", label: "Balances" },
+                ...(asideShown ? [] : [{ value: "balances" as const, label: "Balances" }]),
                 { value: "activity", label: "Activity" },
               ]}
             />
@@ -428,117 +558,7 @@ const GroupDetail = ({ id }: { id: string }) => {
               body="Add the first one, or swipe a card spend on Home to split it here."
             />
           ) : null}
-          {tab === "balances" ? (
-            <View style={{ marginTop: 12 }}>
-              {members
-                .filter(
-                  (m) => !m.removedAt || (summary.withMe[m.id] ?? 0) !== 0,
-                )
-                .map((m, i) => {
-                  const bal = summary.debts.reduce(
-                    (s, d) =>
-                      s +
-                      (d.to === m.id
-                        ? d.amount
-                        : d.from === m.id
-                          ? -d.amount
-                          : 0),
-                    0,
-                  );
-                  return (
-                    <Animated.View key={m.id} entering={rise(i)}>
-                      {i > 0 ? <Divider inset={54} /> : null}
-                      <View
-                        style={{
-                          flexDirection: "row",
-                          alignItems: "center",
-                          gap: 14,
-                          paddingVertical: 12,
-                        }}
-                      >
-                        <Avatar name={m.name} size={40} />
-                        <View style={{ flex: 1 }}>
-                          <Text variant="bodyStrong">{nameOf(m.id)}</Text>
-                          {m.userId ? null : (
-                            <Text variant="caption" tone="secondary">
-                              Not on Splitter yet
-                            </Text>
-                          )}
-                        </View>
-                        <Text
-                          variant="label"
-                          tone={
-                            bal > 0
-                              ? "accent"
-                              : bal < 0
-                                ? "primary"
-                                : "tertiary"
-                          }
-                          style={{ fontVariant: ["tabular-nums"] }}
-                        >
-                          {bal === 0
-                            ? "settled"
-                            : `${bal > 0 ? "gets back" : m.id === me ? "owe" : "owes"} ${hide ? "••••" : formatMoney(Math.abs(bal), currency)}`}
-                        </Text>
-                      </View>
-                    </Animated.View>
-                  );
-                })}
-              <SectionHeader
-                title={
-                  summary.simplify
-                    ? "Fewest payments to settle"
-                    : "Who pays whom"
-                }
-              />
-              {summary.debts.length === 0 ? (
-                <Text variant="body" tone="secondary">
-                  Nobody owes anybody.
-                </Text>
-              ) : (
-                summary.debts.map((d, i) => {
-                  const mine = d.from === me || d.to === me;
-                  return (
-                    <View key={`${d.from}-${d.to}`}>
-                      {i > 0 ? <Divider /> : null}
-                      <View
-                        style={{
-                          flexDirection: "row",
-                          alignItems: "center",
-                          gap: 12,
-                          paddingVertical: 14,
-                        }}
-                      >
-                        <View style={{ flex: 1, gap: 2 }}>
-                          <Text variant="bodyStrong" numberOfLines={1}>
-                            {nameOf(d.from)} → {lower(nameOf(d.to))}
-                          </Text>
-                          <Money
-                            amount={d.amount}
-                            currency={currency}
-                            variant="subheading"
-                            tone={d.to === me ? "accent" : "primary"}
-                          />
-                        </View>
-                        {mine ? (
-                          <Button
-                            title="Settle"
-                            size="sm"
-                            variant={d.from === me ? "primary" : "secondary"}
-                            onPress={() =>
-                              router.push(
-                                `/group/${id}/settle?from=${d.from}&to=${d.to}&amount=${d.amount}`,
-                              )
-                            }
-                          />
-                        ) : null}
-                      </View>
-                    </View>
-                  );
-                })
-              )}
-            </View>
-          ) : null}
+          {tab === "balances" && !asideShown ? balances : null}
 
           {tab === "activity" ? (
             <View style={{ marginTop: 8 }}>

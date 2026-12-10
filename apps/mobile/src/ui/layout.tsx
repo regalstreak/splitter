@@ -1,9 +1,9 @@
 import { Ionicons } from '@expo/vector-icons'
 import { formatMoney, type FormatOptions } from '@splitter/core'
-import { router } from 'expo-router'
+import { router, usePathname } from 'expo-router'
 import { FlashList } from '@shopify/flash-list'
 import { isValidElement, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
-import { Platform, View, type RefreshControlProps, type ScrollViewProps, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
+import { Platform, ScrollView, useWindowDimensions, View, type LayoutChangeEvent, type RefreshControlProps, type ScrollViewProps, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import Animated, { FadeOut, interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { create } from 'zustand'
@@ -11,8 +11,54 @@ import { create } from 'zustand'
 import { usePrefs } from '../lib/prefs.ts'
 import { fonts, radius, useTheme } from '../theme/index.tsx'
 import { Field, type FieldKind } from './art.tsx'
+import { ASIDE_WIDTH, SIDEBAR_WIDTH, useAsideColumn, useDesktopPage, useInDialog } from './desktop.tsx'
 import { EASE_COUNT, rise } from './motion.ts'
 import { IconButton, Text, type TextVariant } from './primitives.tsx'
+
+// ---- page layout ----------------------------------------------------------------------------
+
+/** Readable column widths on desktop: plain pages, and the main column next to a panel. */
+const PAGE_WIDTH = { narrow: 720, wide: 880 } as const
+export type PageWidth = keyof typeof PAGE_WIDTH
+
+/**
+ * Horizontal layout of a screen. Phones: 20pt gutters. Desktop web: content centred in a readable
+ * column (the art still runs edge to edge), plus room for an optional right-hand panel.
+ */
+export const usePageLayout = (width: PageWidth, hasAside = false) => {
+  const desktop = useDesktopPage()
+  const asideShown = useAsideColumn() && desktop && hasAside
+  const { width: win } = useWindowDimensions()
+  const guess = win - SIDEBAR_WIDTH - (asideShown ? ASIDE_WIDTH : 0)
+  const [measured, setMeasured] = useState(0)
+  const avail = measured || guess
+  const pad = desktop ? Math.max(40, Math.round((avail - PAGE_WIDTH[width]) / 2)) : 20
+  const onLayout = desktop ? (e: LayoutChangeEvent) => setMeasured(Math.round(e.nativeEvent.layout.width)) : undefined
+  return { desktop, asideShown, pad, onLayout }
+}
+
+/** Desktop right-hand panel: its own scroll, a hairline against the page. */
+const AsideColumn = ({ children }: { children: ReactNode }) => {
+  const t = useTheme()
+  return (
+    <View style={{ width: ASIDE_WIDTH, borderLeftWidth: 1, borderLeftColor: t.border, backgroundColor: t.bg }}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 28, paddingBottom: 48 }}>
+        {children}
+      </ScrollView>
+    </View>
+  )
+}
+
+/** Puts the panel beside the page when there is room. Screens inline it themselves otherwise. */
+const withAside = (body: ReactElement, aside: ReactNode, shown: boolean) =>
+  shown ? (
+    <View style={{ flex: 1, flexDirection: 'row' }}>
+      {body}
+      <AsideColumn>{aside}</AsideColumn>
+    </View>
+  ) : (
+    body
+  )
 
 // ---- Screen ---------------------------------------------------------------------------------
 
@@ -32,6 +78,10 @@ type ScreenProps = ScrollViewProps & {
   /** background art in the top band */
   art?: FieldKind
   artHeight?: number
+  /** desktop: column width */
+  width?: PageWidth
+  /** desktop: right-hand panel, shown when the window has room (see `useAsideColumn`) */
+  aside?: ReactNode
 }
 
 /**
@@ -40,17 +90,18 @@ type ScreenProps = ScrollViewProps & {
  */
 export const Screen = (props: ScreenProps) => <ScreenInner {...props} />
 
-const ScreenInner = ({ children, scroll = true, tabBar = false, padded = true, header, contentStyle, art, artHeight = 340, ...rest }: ScreenProps) => {
+const ScreenInner = ({ children, scroll = true, tabBar = false, padded = true, header, contentStyle, art, artHeight = 340, width = 'narrow', aside, ...rest }: ScreenProps) => {
   const t = useTheme()
   const insets = useSafeAreaInsets()
+  const page = usePageLayout(width, Boolean(aside))
   const [headerH, setHeaderH] = useState(() => (header ? headerHeightGuess(header, insets.top) : insets.top))
   const y = useSharedValue(0)
   const onScroll = useAnimatedScrollHandler((e) => {
     y.value = e.contentOffset.y
   })
   const barStyle = useAnimatedStyle(() => ({ opacity: interpolate(y.value, [0, 48], [0, 1], 'clamp') }))
-  const bottom = (tabBar ? 120 : 36) + insets.bottom
-  const pad = padded ? 20 : 0
+  const bottom = (tabBar && !page.desktop ? 120 : page.desktop ? 56 : 36) + insets.bottom
+  const pad = padded || page.desktop ? page.pad : 0
 
   if (!scroll) {
     return (
@@ -63,8 +114,8 @@ const ScreenInner = ({ children, scroll = true, tabBar = false, padded = true, h
   }
 
   const top = headerH + 8
-  return (
-    <View style={{ flex: 1, backgroundColor: t.bg }}>
+  const body = (
+    <View style={{ flex: 1, backgroundColor: t.bg }} onLayout={page.onLayout}>
       <Animated.ScrollView
         {...rest}
         onScroll={onScroll}
@@ -87,6 +138,7 @@ const ScreenInner = ({ children, scroll = true, tabBar = false, padded = true, h
       ) : null}
     </View>
   )
+  return withAside(body, aside, page.asideShown)
 }
 
 type ListScreenProps<T> = {
@@ -103,22 +155,26 @@ type ListScreenProps<T> = {
   artHeight?: number
   refreshControl?: ReactElement<RefreshControlProps>
   onEndReached?: () => void
+  width?: PageWidth
+  aside?: ReactNode
 }
 
 /**
  * Like Screen, but the body is a virtualised list (FlashList): rows are recycled as you scroll, so
  * a list of any length stays smooth and memory stays flat. `top` scrolls with the list.
  */
-export const ListScreen = <T,>({ data, renderItem, keyExtractor, getItemType, top, empty, tabBar = false, header, art, artHeight = 340, refreshControl, onEndReached }: ListScreenProps<T>) => {
+export const ListScreen = <T,>({ data, renderItem, keyExtractor, getItemType, top, empty, tabBar = false, header, art, artHeight = 340, refreshControl, onEndReached, width = 'wide', aside }: ListScreenProps<T>) => {
   const t = useTheme()
   const insets = useSafeAreaInsets()
+  const page = usePageLayout(width, Boolean(aside))
+  const pad = page.pad
   const [headerH, setHeaderH] = useState(() => (header ? headerHeightGuess(header, insets.top) : insets.top))
   const y = useSharedValue(0)
   const barStyle = useAnimatedStyle(() => ({ opacity: interpolate(y.value, [0, 48], [0, 1], 'clamp') }))
-  const bottom = (tabBar ? 120 : 36) + insets.bottom
+  const bottom = (tabBar && !page.desktop ? 120 : page.desktop ? 56 : 36) + insets.bottom
   const topPad = headerH + 8
-  return (
-    <View style={{ flex: 1, backgroundColor: t.bg }}>
+  const body = (
+    <View style={{ flex: 1, backgroundColor: t.bg }} onLayout={page.onLayout}>
       <FlashList
         data={data}
         renderItem={renderItem}
@@ -134,10 +190,10 @@ export const ListScreen = <T,>({ data, renderItem, keyExtractor, getItemType, to
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         contentInsetAdjustmentBehavior="never"
-        contentContainerStyle={{ paddingTop: topPad, paddingBottom: bottom, paddingHorizontal: 20 }}
+        contentContainerStyle={{ paddingTop: topPad, paddingBottom: bottom, paddingHorizontal: pad }}
         ListHeaderComponent={
           <View>
-            {art ? <Field kind={art} height={artHeight} style={{ top: -topPad, left: -20, right: -20 }} /> : null}
+            {art ? <Field kind={art} height={artHeight} style={{ top: -topPad, left: -pad, right: -pad }} /> : null}
             {top}
           </View>
         }
@@ -151,16 +207,26 @@ export const ListScreen = <T,>({ data, renderItem, keyExtractor, getItemType, to
       ) : null}
     </View>
   )
+  return withAside(body, aside, page.asideShown)
 }
 
 /** Floating header for pushed screens / modals: back on a scrim disc, title in the display face. */
-export const Header = ({ title, right, onBack, modal }: { title?: string; right?: ReactNode; onBack?: () => void; modal?: boolean }) => {
+/** Desktop: places you reach from the sidebar need no back button. */
+const SIDEBAR_ROOTS = new Set(['/transactions', '/budgets', '/mail', '/me'])
+
+export const Header = ({ title, right, onBack, modal: modalProp }: { title?: string; right?: ReactNode; onBack?: () => void; modal?: boolean }) => {
   const insets = useSafeAreaInsets()
+  const inDialog = useInDialog()
+  const desktopPage = useDesktopPage()
+  const path = usePathname()
+  // inside a desktop dialog everything closes; sidebar destinations have nothing to go back to
+  const modal = modalProp || inDialog
+  const noBack = desktopPage && SIDEBAR_ROOTS.has(path)
   return (
     <View
       style={{
         // iOS modals are page sheets (below the status bar); Android modals are full-screen
-        paddingTop: modal && Platform.OS === 'ios' ? 14 : insets.top + 4,
+        paddingTop: inDialog ? 14 : modal && Platform.OS === 'ios' ? 14 : insets.top + 4,
         paddingHorizontal: 16,
         paddingBottom: 10,
         flexDirection: 'row',
@@ -168,12 +234,16 @@ export const Header = ({ title, right, onBack, modal }: { title?: string; right?
         gap: 12,
       }}
     >
-      <IconButton
-        icon={modal ? 'close' : 'chevron-back'}
-        label={modal ? 'Close' : 'Back'}
-        testID="header-back"
-        onPress={onBack ?? (() => (router.canGoBack() ? router.back() : router.replace('/')))}
-      />
+      {noBack ? (
+        <View style={{ width: 40 }} />
+      ) : (
+        <IconButton
+          icon={modal ? 'close' : 'chevron-back'}
+          label={modal ? 'Close' : 'Back'}
+          testID="header-back"
+          onPress={onBack ?? (() => (router.canGoBack() ? router.back() : router.replace('/')))}
+        />
+      )}
       <Text variant="subheading" numberOfLines={1} style={{ flex: 1, textAlign: 'center' }}>
         {title ?? ''}
       </Text>

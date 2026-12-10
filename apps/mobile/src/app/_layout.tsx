@@ -16,6 +16,7 @@ import { completePendingWipes } from '../lib/auth.ts'
 import { useSession } from '../lib/session.ts'
 import { useRegistry } from '../lib/stores.ts'
 import { ThemeProvider, useTheme } from '../theme/index.tsx'
+import { useDesktop } from '../ui/desktop.tsx'
 import { ToastHost } from '../ui/layout.tsx'
 
 SplashScreen.preventAutoHideAsync().catch(() => {})
@@ -78,10 +79,14 @@ const Root = () => {
   )
 }
 
-/** Web on a wide screen: keep the phone-shaped layout as a centred column on the app's ground. */
+/**
+ * Web on a narrow screen: keep the phone-shaped layout as a centred column on the app's ground.
+ * On a wide screen the desktop shell (see ui/desktop.tsx) takes the whole window instead.
+ */
 const WebFrame = ({ children }: { children: ReactNode }) => {
   const t = useTheme()
-  if (Platform.OS !== 'web') return <>{children}</>
+  const desktop = useDesktop()
+  if (Platform.OS !== 'web' || desktop) return <>{children}</>
   return (
     <View style={{ flex: 1, backgroundColor: t.bg, alignItems: 'center' }}>
       <View style={{ flex: 1, width: '100%', maxWidth: 520, borderLeftWidth: 1, borderRightWidth: 1, borderColor: t.border, overflow: 'hidden' }}>{children}</View>

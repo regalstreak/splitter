@@ -44,6 +44,12 @@ const Settle = ({ id }: { id: string }) => {
     const d = options[0]
     return d ? { from: d.from, to: d.to } : null
   })
+  // the group can load after the first render (refresh / deep link): default to the first debt then
+  useEffect(() => {
+    if (pick) return
+    const d = options[0]
+    if (d) setPick({ from: d.from, to: d.to })
+  }, [options, pick])
   const suggested = (summary?.debts ?? []).find((d) => d.from === pick?.from && d.to === pick?.to)?.amount
   const [amount, setAmount] = useState(params.amount ? String(Number(params.amount) / 100) : suggested ? String(suggested / 100) : '')
   const pendingUpi = useRef(false)

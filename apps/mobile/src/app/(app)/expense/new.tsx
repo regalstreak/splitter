@@ -365,7 +365,7 @@ const ExpenseForm = ({ groupId, txn, expenseId }: { groupId: string; txn: TxnLik
       <View style={{ paddingHorizontal: 20, paddingBottom: Math.max(insets.bottom, 16), paddingTop: 8, gap: 12, backgroundColor: t.bg }}>
         {keypad ? (
           <Animated.View entering={rise(0)} exiting={FadeOut.duration(120)} style={{ gap: 12 }}>
-            <Keypad value={amount} onChange={setAmount} />
+            <Keypad value={amount} onChange={setAmount} onSubmit={() => (minor > 0 ? setKeypad(false) : shake.shake())} />
             <Button testID="amount-next" title="Next" onPress={() => (minor > 0 ? setKeypad(false) : shake.shake())} />
           </Animated.View>
         ) : (

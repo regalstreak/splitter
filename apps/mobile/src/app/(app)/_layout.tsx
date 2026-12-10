@@ -15,6 +15,7 @@ import { useMe } from '../../lib/session.ts'
 import { useUserStore } from '../../lib/stores.ts'
 import { useTheme } from '../../theme/index.tsx'
 import { Mark } from '../../ui/art.tsx'
+import { DesktopShell, desktopRouteOptions, desktopScreenLayout, useDesktop } from '../../ui/desktop.tsx'
 import { Button, Text } from '../../ui/primitives.tsx'
 
 const Loading = () => {
@@ -117,21 +118,30 @@ const LockGate = ({ children }: { children: ReactNode }) => {
   )
 }
 
+/** Deep links into a dialog route (e.g. /expense/new) still get Home underneath. */
+export const unstable_settings = { initialRouteName: '(tabs)' }
+
+const MODALS = ['expense/new', 'group/new', 'txn/new', 'group/[id]/settle', 'join/index']
+const DETAILS = ['txn/[id]', 'group/[id]/settings', 'expense/[groupId]/[id]', 'join/[code]']
+
 export default function AppLayout() {
   const t = useTheme()
+  const desktop = useDesktop()
   const modal = { presentation: 'modal' as const, contentStyle: { backgroundColor: t.bg } }
+  // desktop: dialogs over the current page; phone: native modals / pushes as before
+  const optionsFor = (name: string) => (desktop ? (desktopRouteOptions(name) ?? undefined) : MODALS.includes(name) ? modal : undefined)
   return (
     <Suspense fallback={<Loading />}>
       <SignedIn>
         <LockGate>
-          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg } }}>
-            <Stack.Screen name="(tabs)" />
-            <Stack.Screen name="expense/new" options={modal} />
-            <Stack.Screen name="group/new" options={modal} />
-            <Stack.Screen name="txn/new" options={modal} />
-            <Stack.Screen name="group/[id]/settle" options={modal} />
-            <Stack.Screen name="join/index" options={modal} />
-          </Stack>
+          <DesktopShell>
+            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg } }} screenLayout={desktop ? desktopScreenLayout : undefined}>
+              <Stack.Screen name="(tabs)" />
+              {[...MODALS, ...DETAILS].map((name) => (
+                <Stack.Screen key={name} name={name} options={optionsFor(name)} />
+              ))}
+            </Stack>
+          </DesktopShell>
         </LockGate>
       </SignedIn>
     </Suspense>

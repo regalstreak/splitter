@@ -2,7 +2,7 @@ import { queryDb } from '@livestore/livestore'
 import { isValidVpa } from '@splitter/core'
 import { groupEvents, groupTables } from '@splitter/schema'
 import { router, useLocalSearchParams } from 'expo-router'
-import { Suspense, useMemo, useState } from 'react'
+import { Suspense, useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Alert, View } from 'react-native'
 
 import { shareInvite } from '../../../../features/invite.ts'
@@ -28,6 +28,10 @@ const GroupSettings = ({ id }: { id: string }) => {
   const store = useGroupStore(id)
   const summary = useGroupSummary(id)
   const [name, setName] = useState(summary?.name ?? '')
+  // the group can load after the first render (refresh / deep link): pick up its name then
+  useEffect(() => {
+    if (summary?.name) setName((n) => n || summary.name)
+  }, [summary?.name])
   const [memberName, setMemberName] = useState('')
   const [memberVpa, setMemberVpa] = useState('')
   const [editing, setEditing] = useState<string | null>(null)

@@ -55,7 +55,7 @@ export default function NewTxn() {
         </ScrollView>
       </ScrollView>
       <View style={{ paddingHorizontal: 20, paddingBottom: Math.max(insets.bottom, 16), gap: 12 }}>
-        <Keypad value={amount} onChange={setAmount} />
+        <Keypad value={amount} onChange={setAmount} onSubmit={save} />
         <Button title="Save" onPress={save} />
       </View>
     </View>

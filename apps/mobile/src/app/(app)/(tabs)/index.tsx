@@ -27,6 +27,7 @@ import {
 import { useUserStore } from "../../../lib/stores.ts";
 import { fonts, radius, useTheme } from "../../../theme/index.tsx";
 import { Mark } from "../../../ui/art.tsx";
+import { useAsideColumn, useDesktopPage } from "../../../ui/desktop.tsx";
 import { ListScreen, Money, toast } from "../../../ui/layout.tsx";
 import { fadeBody, rise } from "../../../ui/motion.ts";
 import {
@@ -86,10 +87,19 @@ const BalanceTile = ({
 
 /** Shades of the key colour for the breakdown bar, strongest first. */
 const SHADES = ["FF", "B8", "85", "5C", "3D"];
+/** Alpha for row i of n: the phone's five fixed steps, or an even fade for a longer list. */
+const shade = (i: number, n: number) =>
+  n <= SHADES.length
+    ? SHADES[i]!
+    : Math.round(255 - (i / (n - 1)) * (255 - 0x30))
+        .toString(16)
+        .padStart(2, "0")
+        .toUpperCase();
 const MAX_ROWS = 4;
 
 export default function Home() {
   const t = useTheme();
+  const desktop = useDesktopPage();
   const userStore = useUserStore();
   const profile = userStore.useQuery(profile$);
   const totals = useBalanceTotals();
@@ -155,14 +165,17 @@ export default function Home() {
   const monthName = monthLabel(month).split(" ")[0];
   const spendCount = monthFeed.filter((i) => i.counts).length;
   // top categories, the rest folded into one row
+  const asideShown = useAsideColumn() && desktop;
+  // the side panel has room for every category; the phone folds the tail into "N more"
+  const maxRows = asideShown ? 12 : MAX_ROWS;
   const breakdown = useMemo(() => {
     const cats = spend.categories.filter((c) => c.amount > 0);
-    if (cats.length <= MAX_ROWS + 1)
+    if (cats.length <= maxRows + 1)
       return cats.map((c) => ({ id: c.id, label: c.label, amount: c.amount }));
-    const rest = cats.slice(MAX_ROWS);
+    const rest = cats.slice(maxRows);
     return [
       ...cats
-        .slice(0, MAX_ROWS)
+        .slice(0, maxRows)
         .map((c) => ({ id: c.id, label: c.label, amount: c.amount })),
       {
         id: "more",
@@ -170,15 +183,141 @@ export default function Home() {
         amount: rest.reduce((n, c) => n + c.amount, 0),
       },
     ];
-  }, [spend.categories]);
+  }, [spend.categories, maxRows]);
   const oldest = feed.length ? monthKey(feed[feed.length - 1]!.at) : thisMonth;
   const go = (delta: number) => {
     setMonth((m) => shiftMonth(m, delta));
   };
 
+  const summary = (
+    <>
+          {/* balances across groups */}
+          {groupCount > 0 ? (
+            <Animated.View
+              entering={fadeBody(900)}
+              style={{ flexDirection: "row", gap: 10, marginTop: 28 }}
+            >
+              {totals.owed === 0 && totals.owe === 0 ? (
+                <BalanceTile
+                  label="All settled"
+                  note={`Nobody owes anything across ${groupCount} group${groupCount === 1 ? "" : "s"}`}
+                />
+              ) : (
+                <>
+                  {totals.owed > 0 ? (
+                    <BalanceTile
+                      label="To get back"
+                      amount={totals.owed}
+                      highlight
+                    />
+                  ) : null}
+                  {totals.owe > 0 ? (
+                    <BalanceTile label="To pay back" amount={totals.owe} />
+                  ) : null}
+                </>
+              )}
+            </Animated.View>
+          ) : null}
+
+          {/* where the month went: one stacked bar and a short list */}
+          {breakdown.length ? (
+            <>
+              <SectionHeader
+                title="Breakdown"
+                action="Budgets"
+                onAction={() => router.push("/budgets")}
+              />
+              <View
+                style={{
+                  flexDirection: "row",
+                  height: 10,
+                  gap: 2,
+                  borderRadius: 5,
+                  overflow: "hidden",
+                }}
+              >
+                {breakdown.map((c, i) => (
+                  <View
+                    key={c.id}
+                    style={{
+                      flex: c.amount,
+                      backgroundColor: `${t.accent}${shade(i, breakdown.length)}`,
+                    }}
+                  />
+                ))}
+              </View>
+              <View style={{ marginTop: 10 }}>
+                {breakdown.map((c, i) => {
+                  const budget =
+                    c.id === "more"
+                      ? undefined
+                      : budgets.find((b) => b.category === c.id);
+                  const over = budget ? c.amount > budget.amount : false;
+                  return (
+                    <Tap
+                      key={c.id}
+                      testID={`breakdown-${c.id}`}
+                      onPress={() =>
+                        router.push(
+                          c.id === "more"
+                            ? `/transactions?month=${month}`
+                            : `/transactions?category=${c.id}&month=${month}`,
+                        )
+                      }
+                      haptic="none"
+                      scaleTo={0.99}
+                      accessibilityLabel={c.label}
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 12,
+                        paddingVertical: 10,
+                      }}
+                    >
+                      <View
+                        style={{
+                          width: 8,
+                          height: 8,
+                          borderRadius: 4,
+                          backgroundColor: `${t.accent}${shade(i, breakdown.length)}`,
+                        }}
+                      />
+                      <Text
+                        variant="body"
+                        style={{ flex: 1 }}
+                        numberOfLines={1}
+                      >
+                        {c.label}
+                      </Text>
+                      <Text
+                        variant="caption"
+                        tone={over ? "accent" : "tertiary"}
+                      >
+                        {budget
+                          ? over
+                            ? "over budget"
+                            : `of ${hide ? "••••" : formatMoney(budget.amount)}`
+                          : `${Math.round((c.amount / spend.total) * 100)}%`}
+                      </Text>
+                      <Money
+                        amount={c.amount}
+                        variant="bodyStrong"
+                        style={{ minWidth: 84, textAlign: "right" }}
+                      />
+                    </Tap>
+                  );
+                })}
+              </View>
+            </>
+          ) : null}
+
+    </>
+  );
+
   return (
     <ListScreen
       tabBar
+      aside={summary}
       art="flow"
       artHeight={300}
       refreshControl={
@@ -205,7 +344,7 @@ export default function Home() {
               height: 44,
             }}
           >
-            <Mark />
+            {desktop ? <View /> : <Mark />}
             <View
               style={{ flexDirection: "row", alignItems: "center", gap: 10 }}
             >
@@ -346,125 +485,7 @@ export default function Home() {
             </Animated.View>
           </View>
 
-          {/* balances across groups */}
-          {groupCount > 0 ? (
-            <Animated.View
-              entering={fadeBody(900)}
-              style={{ flexDirection: "row", gap: 10, marginTop: 28 }}
-            >
-              {totals.owed === 0 && totals.owe === 0 ? (
-                <BalanceTile
-                  label="All settled"
-                  note={`Nobody owes anything across ${groupCount} group${groupCount === 1 ? "" : "s"}`}
-                />
-              ) : (
-                <>
-                  {totals.owed > 0 ? (
-                    <BalanceTile
-                      label="To get back"
-                      amount={totals.owed}
-                      highlight
-                    />
-                  ) : null}
-                  {totals.owe > 0 ? (
-                    <BalanceTile label="To pay back" amount={totals.owe} />
-                  ) : null}
-                </>
-              )}
-            </Animated.View>
-          ) : null}
-
-          {/* where the month went: one stacked bar and a short list */}
-          {breakdown.length ? (
-            <>
-              <SectionHeader
-                title="Breakdown"
-                action="Budgets"
-                onAction={() => router.push("/budgets")}
-              />
-              <View
-                style={{
-                  flexDirection: "row",
-                  height: 10,
-                  gap: 2,
-                  borderRadius: 5,
-                  overflow: "hidden",
-                }}
-              >
-                {breakdown.map((c, i) => (
-                  <View
-                    key={c.id}
-                    style={{
-                      flex: c.amount,
-                      backgroundColor: `${t.accent}${SHADES[i]}`,
-                    }}
-                  />
-                ))}
-              </View>
-              <View style={{ marginTop: 10 }}>
-                {breakdown.map((c, i) => {
-                  const budget =
-                    c.id === "more"
-                      ? undefined
-                      : budgets.find((b) => b.category === c.id);
-                  const over = budget ? c.amount > budget.amount : false;
-                  return (
-                    <Tap
-                      key={c.id}
-                      testID={`breakdown-${c.id}`}
-                      onPress={() =>
-                        router.push(
-                          c.id === "more"
-                            ? `/transactions?month=${month}`
-                            : `/transactions?category=${c.id}&month=${month}`,
-                        )
-                      }
-                      haptic="none"
-                      scaleTo={0.99}
-                      accessibilityLabel={c.label}
-                      style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        gap: 12,
-                        paddingVertical: 10,
-                      }}
-                    >
-                      <View
-                        style={{
-                          width: 8,
-                          height: 8,
-                          borderRadius: 4,
-                          backgroundColor: `${t.accent}${SHADES[i]}`,
-                        }}
-                      />
-                      <Text
-                        variant="body"
-                        style={{ flex: 1 }}
-                        numberOfLines={1}
-                      >
-                        {c.label}
-                      </Text>
-                      <Text
-                        variant="caption"
-                        tone={over ? "accent" : "tertiary"}
-                      >
-                        {budget
-                          ? over
-                            ? "over budget"
-                            : `of ${hide ? "••••" : formatMoney(budget.amount)}`
-                          : `${Math.round((c.amount / spend.total) * 100)}%`}
-                      </Text>
-                      <Money
-                        amount={c.amount}
-                        variant="bodyStrong"
-                        style={{ minWidth: 84, textAlign: "right" }}
-                      />
-                    </Tap>
-                  );
-                })}
-              </View>
-            </>
-          ) : null}
+          {asideShown ? null : summary}
 
           {/* every transaction, newest first */}
           {feed.length > 0 && monthFeed.length === 0 ? (

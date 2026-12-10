@@ -4,7 +4,7 @@ import type { GroupActivity, GroupMember } from '@splitter/schema'
 import { router } from 'expo-router'
 import { View } from 'react-native'
 import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable'
-import { memo, useRef } from 'react'
+import { memo, useRef, useState } from 'react'
 import * as Haptics from 'expo-haptics'
 
 import { dayLabel, relative, time } from '../lib/dates.ts'
@@ -13,7 +13,8 @@ import { canSplit, type FeedItem } from '../lib/spend.ts'
 import { GroupCover } from '../ui/art.tsx'
 import { fonts, radius, useTheme } from '../theme/index.tsx'
 import { Money } from '../ui/layout.tsx'
-import { Avatar, Tap, Text, Tile } from '../ui/primitives.tsx'
+import { useDesktopPage } from '../ui/desktop.tsx'
+import { Avatar, Button, hoverWash, Tap, Text, Tile } from '../ui/primitives.tsx'
 
 /** Where a feed row goes when tapped: a bank transaction's detail, or straight into editing a group bill. */
 export const openFeedItem = (item: FeedItem) => {
@@ -29,17 +30,30 @@ export const FeedRow = memo(function FeedRow({ item }: { item: FeedItem }) {
   const t = useTheme()
   const hidden = usePrefs((s) => s.hideAmounts)
   const swipe = useRef<SwipeableMethods>(null)
+  // desktop: no swipe with a mouse, so rows light up on hover and offer Split right there
+  const desktop = useDesktopPage()
+  const [hover, setHover] = useState(false)
+
   const cat = categoryOf(item.category)
   const money = (n: number) => (hidden ? '••••' : formatMoney(n, item.currency))
   const txn = item.txn
   const share = item.share
+  const splittable = Boolean(txn && canSplit(txn))
   const caption = share
     ? [share.groupName, share.payerNames.length ? `${share.payerNames.join(', ').replace(/^You\b/, 'you')} paid ${money(share.total)}` : null].filter(Boolean).join(' · ')
     : [cat.label, txn?.accountLabel, txn ? time(txn.occurredAt) : null].filter(Boolean).join(' · ')
   const note = share || txn?.status === 'split' ? 'your share' : txn?.status === 'settlement' ? 'settle-up' : !item.counts && !item.credit ? 'not counted' : null
   const row = (
-    <Tap testID={`feed-${item.title}`} onPress={() => openFeedItem(item)} scaleTo={0.985} haptic="none" accessibilityRole="button" accessibilityLabel={`${item.title} ${formatMoney(item.amount, item.currency)}`}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 11, backgroundColor: t.bg }}>
+    <Tap
+      testID={`feed-${item.title}`}
+      onPress={() => openFeedItem(item)}
+      scaleTo={desktop ? 1 : 0.985}
+      haptic="none"
+      containerStyle={desktop ? { flex: 1 } : undefined}
+      accessibilityRole="button"
+      accessibilityLabel={`${item.title} ${formatMoney(item.amount, item.currency)}`}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 11, backgroundColor: desktop ? 'transparent' : t.bg }}>
         <View>
           <Tile label={item.title} />
           {share ? (
@@ -67,7 +81,18 @@ export const FeedRow = memo(function FeedRow({ item }: { item: FeedItem }) {
       </View>
     </Tap>
   )
-  if (!txn || !canSplit(txn)) return row
+  if (desktop)
+    // the hover wash spans the row; Split sits in its own trailing column (a button can't nest in a button)
+    return (
+      <View onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        {hover ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: -12, right: -12, borderRadius: radius.md, backgroundColor: hoverWash(t.scheme) }} /> : null}
+        {row}
+        <View style={{ width: 84, alignItems: 'flex-end' }}>
+          {splittable && hover ? <Button testID={`split-${item.title}`} title="Split" icon="people-outline" size="sm" variant="secondary" onPress={() => router.push(`/expense/new?txnId=${txn!.id}`)} /> : null}
+        </View>
+      </View>
+    )
+  if (!txn || !splittable) return row
   return (
     <ReanimatedSwipeable
       ref={swipe}
