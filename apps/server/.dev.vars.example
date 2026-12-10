@@ -6,6 +6,8 @@
 DEV_MODE=true
 # Local only: production PUBLIC_URL lives in wrangler.jsonc and must be https.
 PUBLIC_URL=http://localhost:8791
+# Local only: the web app is served by this Worker (production: Vercel at WEB_URL in wrangler.jsonc).
+WEB_URL=
 
 # --- secrets (also required in production) ---
 AUTH_SECRET=        # openssl rand -hex 32   (HMAC key for login codes)

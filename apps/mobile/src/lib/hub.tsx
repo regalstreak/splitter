@@ -48,6 +48,10 @@ export type GroupSummary = {
   expenseCount: number
   lastActivityAt: number
   loaded: boolean
+  /** live expenses made from a bank transaction: sourceTxnId → that expense and my share of it */
+  links: Record<string, { expenseId: string; myShare: number }>
+  /** expenses deleted in this group (a split pointing at one of these is undone) */
+  deleted: string[]
 }
 
 export const useHub = create<{ groups: Record<string, GroupSummary> }>(() => ({ groups: {} }))
@@ -107,8 +111,16 @@ const GroupWatcher = ({ groupId, cachedName, cachedEmoji, myMemberIdHint }: { gr
         })
       }
     }
+    const links: GroupSummary['links'] = {}
+    for (const e of live.values()) {
+      if (!e.sourceTxnId) continue
+      const mine = myMemberId ? splits.find((sp) => sp.expenseId === e.id && sp.role === 'share' && sp.memberId === myMemberId) : undefined
+      links[e.sourceTxnId] = { expenseId: e.id, myShare: mine?.amount ?? 0 }
+    }
     return {
       id: groupId,
+      links,
+      deleted: expenses.filter((e) => e.deletedAt !== null).map((e) => e.id),
       name: info?.name || cachedName,
       emoji: info?.emoji || cachedEmoji,
       kind: info?.kind ?? 'friends',
@@ -156,10 +168,49 @@ class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   }
 }
 
+const splitTxns$ = queryDb(userTables.transactions.where({ status: 'split', deletedAt: null }), { label: 'splitTxns' })
+
+/**
+ * Keeps "split" bank transactions pointing at a live expense, whoever changed it (a friend on
+ * their phone, an AI assistant): edited → my share follows; moved to another group → the link
+ * follows; deleted → the transaction is mine again (unsplit).
+ *
+ * Only an expense seen as deleted undoes a split (one that hasn't synced yet is left alone), only
+ * once every group has loaded (it may have moved to one that hasn't), and only after changes settle:
+ * right after a save the summaries lag the user store by a render.
+ */
+const SplitReconciler = ({ groupIds }: { groupIds: string[] }) => {
+  const userStore = useUserStore()
+  const txns = userStore.useQuery(splitTxns$)
+  const groups = useHub((s) => s.groups)
+  useEffect(() => {
+    const timer = setTimeout(() => reconcile(), 1500)
+    return () => clearTimeout(timer)
+    function reconcile() {
+    const loaded = groupIds.every((id) => groups[id]?.loaded)
+    const events = []
+    for (const txn of txns) {
+      const home = Object.values(groups).find((g) => g.links[txn.id])
+      const link = home?.links[txn.id]
+      if (home && link) {
+        if (home.id !== txn.groupId || link.expenseId !== txn.expenseId || link.myShare !== txn.myShare) {
+          events.push(userEvents.txnSplit({ id: txn.id, groupId: home.id, expenseId: link.expenseId, myShare: link.myShare, at: Date.now() }))
+        }
+      } else if (loaded && txn.groupId && txn.expenseId && groups[txn.groupId]?.deleted.includes(txn.expenseId)) {
+        events.push(userEvents.txnUnsplit({ id: txn.id, at: Date.now() }))
+      }
+    }
+    if (events.length) userStore.commit(...events)
+    }
+  }, [txns, groups, groupIds, userStore])
+  return null
+}
+
 /** Mount once inside the signed-in area. */
 export const GroupsHub = () => {
   const userStore = useUserStore()
   const groups = userStore.useQuery(myGroups$)
+  const groupIds = useMemo(() => groups.map((g) => g.id), [groups])
   useEffect(() => {
     const ids = new Set(groups.map((g) => g.id))
     useHub.setState((s) => ({ groups: Object.fromEntries(Object.entries(s.groups).filter(([id]) => ids.has(id))) }))
@@ -173,6 +224,7 @@ export const GroupsHub = () => {
           </Suspense>
         </Boundary>
       ))}
+      <SplitReconciler groupIds={groupIds} />
     </>
   )
 }

@@ -135,6 +135,28 @@ export const saveExpense = (groupStore: GroupStore, actor: string, d: ExpenseDra
 
 export const deleteExpense = (groupStore: GroupStore, actor: string, id: string) => groupStore.commit(groupEvents.expenseDeleted({ id, actor, at: now() }))
 
+/** My member id in a group: the claimed member, else what the user store remembers. */
+export const myMemberIn = (groupStore: GroupStore, userStore: UserStore, groupId: string) => {
+  const userId = useSession.getState().session?.userId
+  return (
+    groupStore.query(groupTables.members.where({ removedAt: null })).find((m) => m.userId === userId)?.id ??
+    userStore.query(userTables.groups.where({ id: groupId }).first())?.myMemberId ??
+    null
+  )
+}
+
+/** A bank transaction back to "just mine": deletes the group expense it became, then unlinks. */
+export const undoSplit = async (txn: Pick<Txn, 'id' | 'groupId' | 'expenseId'>) => {
+  const userStore = await getUserStore()
+  if (txn.groupId && txn.expenseId) {
+    const groupStore = await getGroupStore(txn.groupId)
+    const actor = myMemberIn(groupStore, userStore, txn.groupId)
+    const live = groupStore.query(groupTables.expenses.where({ id: txn.expenseId, deletedAt: null }).first())
+    if (live && actor) deleteExpense(groupStore, actor, txn.expenseId)
+  }
+  userStore.commit(userEvents.txnUnsplit({ id: txn.id, at: now() }))
+}
+
 export const recordSettlement = (groupStore: GroupStore, actor: string, s: { from: string; to: string; amount: number; currency: string; method: 'upi' | 'cash' | 'bank' | 'other'; note?: string | null }) =>
   groupStore.commit(
     groupEvents.settlementRecorded({ id: newId(16), from: s.from, to: s.to, amount: s.amount, currency: s.currency, method: s.method, note: s.note ?? null, settledAt: now(), actor, at: now() }),

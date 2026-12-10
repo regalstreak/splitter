@@ -6,7 +6,7 @@ import { useMemo, useState } from 'react'
 import { Alert, TextInput, View } from 'react-native'
 import Animated from 'react-native-reanimated'
 
-import { setTxnCategory, setTxnStatus } from '../../../lib/actions.ts'
+import { setTxnCategory, setTxnStatus, undoSplit } from '../../../lib/actions.ts'
 import { dayLabel, time } from '../../../lib/dates.ts'
 import { useHub } from '../../../lib/hub.tsx'
 import { useUserStore } from '../../../lib/stores.ts'
@@ -68,6 +68,27 @@ export default function TxnDetail() {
             onPress={() => router.push(txn.expenseId ? `/expense/new?groupId=${txn.groupId}&expenseId=${txn.expenseId}` : `/group/${txn.groupId}`)}
           />
           <Divider />
+          <Button
+            testID="txn-unsplit"
+            title="Undo split"
+            variant="ghost"
+            size="md"
+            icon="arrow-undo"
+            style={{ marginTop: 10 }}
+            onPress={() =>
+              Alert.alert('Undo this split?', `This removes the expense from ${group?.name ?? 'the group'} for everyone, and the full amount counts as your own spend again.`, [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                  text: 'Undo split',
+                  style: 'destructive',
+                  onPress: () =>
+                    undoSplit(txn)
+                      .then(() => toast('Split undone'))
+                      .catch((e) => toast((e as Error).message, 'alert-circle')),
+                },
+              ])
+            }
+          />
         </View>
       ) : !credit ? (
         <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>

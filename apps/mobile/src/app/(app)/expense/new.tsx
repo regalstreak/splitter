@@ -35,30 +35,32 @@ const SPLIT_TYPES: { value: SplitType; label: string }[] = [
 ]
 
 export default function NewExpense() {
-  const params = useLocalSearchParams<{ groupId?: string; txnId?: string; expenseId?: string }>()
+  const params = useLocalSearchParams<{ groupId?: string; txnId?: string; expenseId?: string; moveFrom?: string }>()
+  const moving = Boolean(params.moveFrom && params.expenseId)
   const userStore = useUserStore()
   const groups = userStore.useQuery(myGroups$)
   const txn = userStore.useQuery(
     useMemo(() => queryDb(userTables.transactions.where({ id: params.txnId ?? '__none__' }).first()), [params.txnId]),
   )
   const initialGroup = useMemo(() => {
+    if (moving) return groups.find((g) => g.id !== params.moveFrom)?.id ?? null
     if (params.groupId) return params.groupId
     if (txn) {
       const s = suggestGroup(getHints(), txn.merchantKey)
       if (s && groups.some((g) => g.id === s.groupId)) return s.groupId
     }
     return groups[0]?.id ?? null
-  }, [params.groupId, txn, groups])
+  }, [params.groupId, params.moveFrom, moving, txn, groups])
   const [groupId, setGroupId] = useState<string | null>(initialGroup)
   useEffect(() => {
     if (!groupId && initialGroup) setGroupId(initialGroup)
   }, [initialGroup, groupId])
 
-  const editing = Boolean(params.expenseId)
+  const editing = Boolean(params.expenseId) && !moving
 
   return (
     <View style={{ flex: 1 }}>
-      <Header modal title={editing ? 'Edit expense' : txn ? 'Split transaction' : 'Add expense'} />
+      <Header modal title={moving ? 'Move to…' : editing ? 'Edit expense' : txn ? 'Split transaction' : 'Add expense'} />
       {groups.length === 0 ? (
         <Empty
           title="Create a group first"
@@ -69,14 +71,14 @@ export default function NewExpense() {
         <>
           {!editing ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 8, paddingVertical: 6 }}>
-              {groups.map((g) => (
+              {groups.filter((g) => g.id !== params.moveFrom).map((g) => (
                 <Chip key={g.id} testID={`pick-group-${g.name}`} label={g.name} selected={g.id === groupId} onPress={() => setGroupId(g.id)} />
               ))}
             </ScrollView>
           ) : null}
           {groupId ? (
             <Suspense fallback={<ActivityIndicator style={{ marginTop: 40 }} color="#8FB6FF" />}>
-              <ExpenseForm key={groupId} groupId={groupId} txn={txn ?? null} expenseId={params.expenseId} />
+              <ExpenseForm key={groupId} groupId={groupId} txn={txn ?? null} expenseId={params.expenseId} moveFrom={moving ? params.moveFrom : undefined} canMove={groups.length > 1} />
             </Suspense>
           ) : null}
         </>
@@ -87,7 +89,14 @@ export default function NewExpense() {
 
 type TxnLike = { id: string; amount: number; currency: string; merchant: string; merchantKey: string; category: string; occurredAt: number } | null
 
-const ExpenseForm = ({ groupId, txn, expenseId }: { groupId: string; txn: TxnLike; expenseId?: string }) => {
+const norm = (s: string) => s.trim().toLowerCase()
+
+/**
+ * moveFrom: the expense (expenseId) lives in that group and is being moved into groupId. The form
+ * starts from it, with people matched by account (or name, for placeholders); saving adds it here
+ * and deletes the original.
+ */
+const ExpenseForm = ({ groupId, txn, expenseId, moveFrom, canMove }: { groupId: string; txn: TxnLike; expenseId?: string; moveFrom?: string; canMove?: boolean }) => {
   const t = useTheme()
   const insets = useSafeAreaInsets()
   const me = useMe()
@@ -96,9 +105,22 @@ const ExpenseForm = ({ groupId, txn, expenseId }: { groupId: string; txn: TxnLik
   const info = store.useQuery(useMemo(() => queryDb(groupTables.info.first()), []))
   const allMembers = store.useQuery(useMemo(() => queryDb(groupTables.members.orderBy('addedAt', 'asc')), []))
   const members = allMembers.filter((m) => !m.removedAt)
-  const existing = store.useQuery(useMemo(() => queryDb(groupTables.expenses.where({ id: expenseId ?? '__none__' }).first()), [expenseId]))
-  const existingSplits = store.useQuery(useMemo(() => queryDb(groupTables.splits.where({ expenseId: expenseId ?? '__none__' })), [expenseId]))
+  const sourceStore = useGroupStore(moveFrom ?? groupId)
+  const existing = sourceStore.useQuery(useMemo(() => queryDb(groupTables.expenses.where({ id: expenseId ?? '__none__' }).first()), [expenseId]))
+  const existingSplits = sourceStore.useQuery(useMemo(() => queryDb(groupTables.splits.where({ expenseId: expenseId ?? '__none__' })), [expenseId]))
+  const sourceMembers = sourceStore.useQuery(useMemo(() => queryDb(groupTables.members.orderBy('addedAt', 'asc')), []))
   const myMemberId = members.find((m) => m.userId === me.userId)?.id ?? userStore.query(userTables.groups.where({ id: groupId }).first())?.myMemberId ?? null
+  const mySourceMemberId = moveFrom ? (sourceMembers.find((m) => m.userId === me.userId)?.id ?? userStore.query(userTables.groups.where({ id: moveFrom }).first())?.myMemberId ?? null) : myMemberId
+  // source member → member here (same account, else same name); identity when not moving
+  const mapId = (id: string): string | null => {
+    if (!moveFrom) return id
+    if (id === mySourceMemberId) return myMemberId
+    const src = sourceMembers.find((m) => m.id === id)
+    if (!src) return null
+    return members.find((m) => (src.userId && m.userId === src.userId) || norm(m.name) === norm(src.name))?.id ?? null
+  }
+  const sourceShares = existingSplits.filter((s) => s.role === 'share')
+  const allMapped = sourceShares.every((s) => mapId(s.memberId))
   const currency = existing?.currency ?? txn?.currency ?? info?.currency ?? 'INR'
 
   const [amount, setAmount] = useState(existing ? toAmountString(existing.amount) : txn ? toAmountString(txn.amount) : '')
@@ -106,19 +128,25 @@ const ExpenseForm = ({ groupId, txn, expenseId }: { groupId: string; txn: TxnLik
   const [description, setDescription] = useState(existing?.description ?? txn?.merchant ?? '')
   const [category, setCategory] = useState<string | null>(existing?.category ?? txn?.category ?? null)
   const [spentAt, setSpentAt] = useState(existing?.spentAt ?? txn?.occurredAt ?? Date.now())
-  const [payer, setPayer] = useState<string | null>(existingSplits.find((s) => s.role === 'payer')?.memberId ?? myMemberId)
-  const [splitType, setSplitType] = useState<SplitType>((existing?.splitType as SplitType) ?? 'equal')
-  const [included, setIncluded] = useState<Set<string>>(
-    () => new Set(existing ? existingSplits.filter((s) => s.role === 'share').map((s) => s.memberId) : members.map((m) => m.id)),
-  )
+  const sourcePayer = existingSplits.find((s) => s.role === 'payer')?.memberId
+  const [payer, setPayer] = useState<string | null>((sourcePayer && mapId(sourcePayer)) || myMemberId)
+  // people who don't exist in the new group: fall back to an equal split among those who do
+  const [splitType, setSplitType] = useState<SplitType>(existing && allMapped ? (existing.splitType as SplitType) : 'equal')
+  const [included, setIncluded] = useState<Set<string>>(() => {
+    if (!existing) return new Set(members.map((m) => m.id))
+    const mapped = sourceShares.map((s) => mapId(s.memberId)).filter((x): x is string => Boolean(x))
+    return new Set(mapped.length ? mapped : members.map((m) => m.id))
+  })
   const [values, setValues] = useState<Record<string, string>>(() => {
-    if (!existing) return {}
+    if (!existing || !allMapped) return {}
     const out: Record<string, string> = {}
-    for (const s of existingSplits.filter((x) => x.role === 'share')) {
-      out[s.memberId] = existing.splitType === 'exact' ? toAmountString(s.amount) : String(s.weight ?? '')
+    for (const s of sourceShares) {
+      const id = mapId(s.memberId)
+      if (id) out[id] = existing.splitType === 'exact' ? toAmountString(s.amount) : String(s.weight ?? '')
     }
     return out
   })
+  const unmatched = moveFrom ? sourceShares.filter((s) => !mapId(s.memberId)).map((s) => sourceMembers.find((m) => m.id === s.memberId)?.name ?? '?') : []
   const [saving, setSaving] = useState(false)
   const shake = useShake()
 
@@ -168,7 +196,7 @@ const ExpenseForm = ({ groupId, txn, expenseId }: { groupId: string; txn: TxnLik
     setSaving(true)
     try {
       const { id, shares } = saveExpense(store, myMemberId, {
-        id: expenseId,
+        id: moveFrom ? undefined : expenseId,
         description: description.trim() || txn?.merchant || 'Expense',
         amount: minor,
         currency,
@@ -180,6 +208,16 @@ const ExpenseForm = ({ groupId, txn, expenseId }: { groupId: string; txn: TxnLik
         sourceTxnId: existing?.sourceTxnId ?? txn?.id ?? null,
       })
       const myShare = shares.find((s) => s.id === myMemberId)?.amount ?? 0
+      if (moveFrom && existing) {
+        if (mySourceMemberId) deleteExpense(sourceStore, mySourceMemberId, existing.id)
+        // my own bank transaction follows the expense (the hub's reconciler covers everyone else's)
+        const linked = existing.sourceTxnId ? userStore.query(userTables.transactions.where({ id: existing.sourceTxnId }).first()) : undefined
+        if (linked) markTxnSplit(userStore, linked.id, groupId, id, myShare)
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+        toast(`Moved to ${info?.name ?? 'group'}`)
+        router.back()
+        return
+      }
       if (txn) {
         markTxnSplit(userStore, txn.id, groupId, id, myShare)
         rememberSplit(txn.merchantKey, { groupId, groupName: info?.name ?? 'Group', emoji: info?.emoji, memberCount: members.length })
@@ -329,12 +367,27 @@ const ExpenseForm = ({ groupId, txn, expenseId }: { groupId: string; txn: TxnLik
               </View>
             </View>
 
-            {existing && myMemberId ? (
+            {moveFrom && unmatched.length ? (
+              <Text variant="caption" tone="secondary" style={{ textAlign: 'center' }}>
+                {unmatched.join(', ')} {unmatched.length === 1 ? 'isn’t' : 'aren’t'} in {info?.name ?? 'this group'}, so it’s split equally among the people who are. Adjust it before moving.
+              </Text>
+            ) : null}
+            {existing && myMemberId && !moveFrom ? (
               <View style={{ gap: 6, alignItems: 'center' }}>
                 <Text variant="caption" tone="tertiary" style={{ textAlign: 'center' }}>
                   Added by {nameOf(existing.createdBy).replace(/^You$/, 'you')} · {shortDate(existing.createdAt)}
                   {existing.updatedAt !== existing.createdAt ? ` · edited by ${nameOf(existing.updatedBy).replace(/^You$/, 'you')}` : ''}
                 </Text>
+                {canMove ? (
+                  <Button
+                    testID="move-expense"
+                    title="Move to another group"
+                    variant="secondary"
+                    size="md"
+                    icon="swap-horizontal"
+                    onPress={() => router.replace(`/expense/new?moveFrom=${groupId}&expenseId=${existing.id}`)}
+                  />
+                ) : null}
                 <Button
                   testID="delete-expense"
                   title="Delete expense"
@@ -371,7 +424,7 @@ const ExpenseForm = ({ groupId, txn, expenseId }: { groupId: string; txn: TxnLik
         ) : (
           <Button
             testID="save-expense"
-            title={editing(expenseId) ? 'Save changes' : `Add ${minor ? formatMoney(minor, currency) : 'expense'}`}
+            title={moveFrom ? `Move to ${info?.name ?? 'group'}` : editing(expenseId) ? 'Save changes' : `Add ${minor ? formatMoney(minor, currency) : 'expense'}`}
             loading={saving}
             onPress={save}
           />
