@@ -7,7 +7,8 @@ import * as SplashScreen from 'expo-splash-screen'
 import { Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import * as SystemUI from 'expo-system-ui'
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, type ReactNode } from 'react'
+import { Platform, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 
@@ -69,10 +70,22 @@ const Root = () => {
             <Stack.Screen name="(app)" options={{ animation: 'fade' }} />
           </Stack.Protected>
           <Stack.Screen name="auth" />
+          <Stack.Screen name="oauth/done" />
         </Stack>
       </StoreRegistryProvider>
       <ToastHost />
     </NavThemeProvider>
+  )
+}
+
+/** Web on a wide screen: keep the phone-shaped layout as a centred column on the app's ground. */
+const WebFrame = ({ children }: { children: ReactNode }) => {
+  const t = useTheme()
+  if (Platform.OS !== 'web') return <>{children}</>
+  return (
+    <View style={{ flex: 1, backgroundColor: t.bg, alignItems: 'center' }}>
+      <View style={{ flex: 1, width: '100%', maxWidth: 520, borderLeftWidth: 1, borderRightWidth: 1, borderColor: t.border, overflow: 'hidden' }}>{children}</View>
+    </View>
   )
 }
 
@@ -81,7 +94,9 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <ThemeProvider>
-          <Root />
+          <WebFrame>
+            <Root />
+          </WebFrame>
         </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

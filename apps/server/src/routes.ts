@@ -2,6 +2,7 @@ import { isValidVpa, type SplitHints } from '@splitter/core'
 import { parseStoreId, userStoreId } from '@splitter/schema/ids'
 import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
+import { cors } from 'hono/cors'
 import { secureHeaders } from 'hono/secure-headers'
 
 import {
@@ -41,6 +42,7 @@ import {
   removeGroupMember,
   rotateInvite,
   saveOAuthState,
+  type OAuthClient,
   savePushToken,
   setGroupName,
   takeOAuthState,
@@ -61,6 +63,12 @@ type Ctx = Context<{ Bindings: Env; Variables: Vars }>
 export const app = new Hono<{ Bindings: Env; Variables: Vars }>()
 
 app.use('*', secureHeaders())
+// Bearer-token API (no cookies), so CORS only needs to admit the configured web origins.
+app.use('*', (c, next) => {
+  const allowed = (c.env.WEB_ORIGINS ?? '').split(',').map((o) => o.trim()).filter(Boolean)
+  if (!allowed.length) return next()
+  return cors({ origin: (o) => (allowed.includes(o) ? o : null), allowHeaders: ['authorization', 'content-type'], allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], maxAge: 600 })(c, next)
+})
 app.use('*', bodyLimit({ maxSize: 256 * 1024, onError: (c) => c.json({ error: 'Request too large' }, 413) }))
 
 const publicUser = (u: UserRow, env: Env) => ({
@@ -160,6 +168,8 @@ app.post('/auth/apple', async (c) => {
 
 const redirectUri = (env: Env) => `${env.PUBLIC_URL}/auth/google/callback`
 const CHALLENGE_RE = /^[A-Za-z0-9_-]{43}$/
+/** 'web' or the phone app. An enum, never a URL, so the callback can't be pointed elsewhere. */
+const clientOf = (v: unknown): OAuthClient => (v === 'web' ? 'web' : 'app')
 
 const googleAuthUrl = (env: Env, state: string, mode: 'signin' | 'gmail') => {
   const params = new URLSearchParams({
@@ -180,7 +190,7 @@ app.get('/auth/google/start', async (c) => {
   if (!CHALLENGE_RE.test(challenge)) return c.text('Bad request', 400)
   await enforceRateLimit(c.env, `google-start:${ipOf(c)}`, 30, 3600e3)
   const state = randomToken(24)
-  await saveOAuthState(c.env, { state, userId: null, mode: 'signin', codeChallenge: challenge })
+  await saveOAuthState(c.env, { state, userId: null, mode: 'signin', codeChallenge: challenge, client: clientOf(c.req.query('client')) })
   return c.redirect(googleAuthUrl(c.env, state, 'signin'))
 })
 
@@ -191,31 +201,37 @@ app.get('/auth/google/continue', async (c) => {
   return c.redirect(googleAuthUrl(c.env, st.state, 'gmail'))
 })
 
-/** The app is always the redirect target — never a URL taken from the request. */
-const toApp = (c: Ctx, path: 'auth' | 'mail', params: Record<string, string>) => c.redirect(`${c.env.APP_SCHEME}://${path}?${new URLSearchParams(params)}`)
+/**
+ * Back to whichever client started the flow: the phone app's scheme, or this server's own
+ * /oauth/done page for the web app (same origin; the opener tab holds the PKCE verifier).
+ * Never a URL taken from the request.
+ */
+const backTo = (c: Ctx, client: OAuthClient) => (path: 'auth' | 'mail', params: Record<string, string>) =>
+  c.redirect(client === 'web' ? `${c.env.PUBLIC_URL}/oauth/done?${new URLSearchParams({ ...params, flow: path })}` : `${c.env.APP_SCHEME}://${path}?${new URLSearchParams(params)}`)
 
 app.get('/auth/google/callback', async (c) => {
   const state = await takeOAuthState(c.env, c.req.query('state') ?? '')
   if (!state) return c.text('This sign-in link has expired. Start again from the app.', 400)
+  const toApp = backTo(c, state.client)
   const path = state.mode === 'gmail' ? 'mail' : 'auth'
-  if (c.req.query('error')) return toApp(c, path, { error: 'cancelled' })
+  if (c.req.query('error')) return toApp(path, { error: 'cancelled' })
   const tokens = await exchangeCode(c.env, c.req.query('code') ?? '', redirectUri(c.env))
   const id = tokens.id_token ? decodeIdToken(c.env, tokens.id_token) : null
-  if (!id) return toApp(c, path, { error: 'google_failed' })
+  if (!id) return toApp(path, { error: 'google_failed' })
 
   if (state.mode === 'signin') {
     const { user } = await resolveIdentity(c.env, { provider: 'google', subject: id.sub, email: id.email_verified ? (id.email ?? null) : null, name: id.name ?? id.given_name ?? null })
     const code = await issueAuthCode(c.env, { purpose: 'signin', codeChallenge: state.code_challenge, userId: user.id })
-    return toApp(c, 'auth', { code })
+    return toApp('auth', { code })
   }
 
   // Gmail: nothing is stored against an account until the app that started this (same user,
   // holding the PKCE verifier) completes it.
-  if (!tokens.refresh_token) return toApp(c, 'mail', { error: 'no_refresh_token' })
-  if (!tokens.scope.split(' ').includes(GMAIL_SCOPE)) return toApp(c, 'mail', { error: 'gmail_permission_missing' })
+  if (!tokens.refresh_token) return toApp('mail', { error: 'no_refresh_token' })
+  if (!tokens.scope.split(' ').includes(GMAIL_SCOPE)) return toApp('mail', { error: 'gmail_permission_missing' })
   const payloadEnc = await encrypt(c.env, JSON.stringify({ refreshToken: tokens.refresh_token, accessToken: tokens.access_token }))
   const code = await issueAuthCode(c.env, { purpose: 'gmail', codeChallenge: state.code_challenge, userId: state.user_id, payloadEnc })
-  return toApp(c, 'mail', { code })
+  return toApp('mail', { code })
 })
 
 /** Finish sign-in: one-time code + PKCE verifier → session. */
@@ -437,12 +453,12 @@ app.get('/mail', auth, async (c) => {
 /** Step 1 of connecting Gmail: a short-lived, pre-authorised state bound to this user + PKCE. */
 app.post('/mail/gmail/link', auth, async (c) => {
   if (!googleConfigured(c.env)) return c.json({ error: 'Gmail connect is not configured on this server' }, 501)
-  const b = await body<{ codeChallenge: string }>(c)
+  const b = await body<{ codeChallenge: string; client?: string }>(c)
   const challenge = String(b.codeChallenge ?? '')
   if (!CHALLENGE_RE.test(challenge)) return c.json({ error: 'Bad request' }, 400)
   await enforceRateLimit(c.env, `gmail-link:${c.get('userId')}`, 10, 3600e3)
   const state = randomToken(24)
-  await saveOAuthState(c.env, { state, userId: c.get('userId'), mode: 'gmail', codeChallenge: challenge })
+  await saveOAuthState(c.env, { state, userId: c.get('userId'), mode: 'gmail', codeChallenge: challenge, client: clientOf(b.client) })
   return c.json({ url: `${c.env.PUBLIC_URL}/auth/google/continue?state=${state}` })
 })
 

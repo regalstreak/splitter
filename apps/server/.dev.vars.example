@@ -13,3 +13,5 @@ TOKEN_ENC_KEY=      # openssl rand -base64 32 (AES key for Gmail refresh tokens 
 GOOGLE_CLIENT_SECRET=   # Google OAuth web client secret (Google sign-in + Gmail connect)
 RESEND_API_KEY=         # Resend API key for emailing login codes
 EXPO_ACCESS_TOKEN=      # Expo access token (enable "Enhanced push security" on the Expo project)
+# Origins allowed to call the API cross-origin in development (Expo web dev server)
+WEB_ORIGINS=http://localhost:8081

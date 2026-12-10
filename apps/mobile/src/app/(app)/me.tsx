@@ -5,13 +5,13 @@ import * as LocalAuthentication from 'expo-local-authentication'
 import * as Notifications from 'expo-notifications'
 import { router } from 'expo-router'
 import { useEffect, useState } from 'react'
-import { Alert, View } from 'react-native'
+import { Alert, Platform, View } from 'react-native'
 import Animated from 'react-native-reanimated'
 
 import { pullInbox } from '../../lib/actions.ts'
 import { api, type SessionRow } from '../../lib/api.ts'
 import { API_URL } from '../../lib/config.ts'
-import { registerForPush } from '../../lib/notifications.ts'
+import { registerForPush } from '../../lib/notifications'
 import { usePrefs } from '../../lib/prefs.ts'
 import { deleteAccount, signOut } from '../../lib/auth.ts'
 import { relative } from '../../lib/dates.ts'
@@ -73,7 +73,7 @@ export default function Me() {
       .then((r) => setIdentities(r.identities ?? []))
       .catch(() => {})
     api.health().then((h) => setDev(h.dev)).catch(() => {})
-    Notifications.getPermissionsAsync().then((p) => setNotif(p.status))
+    if (Platform.OS !== 'web') Notifications.getPermissionsAsync().then((p) => setNotif(p.status))
   }, [])
 
   const saveProfile = () => {
@@ -141,13 +141,18 @@ export default function Me() {
           right={<Ionicons name="chevron-forward" size={18} color={t.textTertiary} />}
           onPress={() => router.push('/mail')}
         />
-        <Divider inset={54} />
-        <Row
-          left={<Tile icon="notifications" size={40} />}
-          title="Split notifications"
-          subtitle={notif === 'granted' ? 'On · one tap to split new spends' : 'Off'}
-          right={notif === 'granted' ? <Ionicons name="checkmark-circle" size={22} color={t.accent} /> : <Button title="Turn on" size="sm" onPress={enableNotifications} />}
-        />
+        {/* push needs the phone app */}
+        {Platform.OS !== 'web' ? (
+          <>
+            <Divider inset={54} />
+            <Row
+              left={<Tile icon="notifications" size={40} />}
+              title="Split notifications"
+              subtitle={notif === 'granted' ? 'On · one tap to split new spends' : 'Off'}
+              right={notif === 'granted' ? <Ionicons name="checkmark-circle" size={22} color={t.accent} /> : <Button title="Turn on" size="sm" onPress={enableNotifications} />}
+            />
+          </>
+        ) : null}
         <Divider inset={54} />
         <Row
           left={<Tile icon="pricetags" size={40} />}
@@ -175,10 +180,12 @@ export default function Me() {
           <Text variant="bodyStrong">Hide amounts</Text>
           <Toggle value={prefs.hideAmounts} onChange={(v) => prefs.set({ hideAmounts: v })} />
         </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Text variant="bodyStrong">Face ID lock</Text>
-          <Toggle value={prefs.appLock} onChange={toggleLock} />
-        </View>
+        {Platform.OS !== 'web' ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Text variant="bodyStrong">Face ID lock</Text>
+            <Toggle value={prefs.appLock} onChange={toggleLock} />
+          </View>
+        ) : null}
       </View>
 
       {dev && __DEV__ ? (

@@ -1,26 +1,11 @@
-import { makePersistedAdapter } from '@livestore/adapter-expo'
 import { StoreRegistry, storeOptions, type Store } from '@livestore/livestore'
 import { useStore } from '@livestore/react'
-import { makeWsSync } from '@livestore/sync-cf/client'
 import { groupSchema, groupStoreId, SyncPayload, userSchema, userStoreId } from '@splitter/schema'
 import { unstable_batchedUpdates as batchUpdates } from 'react-native'
 import { create } from 'zustand'
 
-import { SYNC_URL } from './config.ts'
+import { adapterFor, forgetAdapters } from './platform/adapter'
 import { useMe, useSession } from './session.ts'
-
-/** Each account's local databases live in their own directory, so sign-out can erase them. */
-export const userDataSubdir = (userId: string) => `splitter/${userId}`
-
-const adapters = new Map<string, ReturnType<typeof makePersistedAdapter>>()
-const adapterFor = (userId: string) => {
-  let a = adapters.get(userId)
-  if (!a) {
-    a = makePersistedAdapter({ storage: { subDirectory: userDataSubdir(userId) }, sync: { backend: makeWsSync({ url: SYNC_URL }) } })
-    adapters.set(userId, a)
-  }
-  return a
-}
 
 const makeRegistry = () => new StoreRegistry({ defaultOptions: { batchUpdates, unusedCacheTime: Number.POSITIVE_INFINITY } })
 
@@ -33,7 +18,7 @@ export const useRegistry = create<{ registry: StoreRegistry; generation: number 
 export const resetStores = async (userId?: string) => {
   const old = useRegistry.getState().registry
   useRegistry.setState((st) => ({ registry: makeRegistry(), generation: st.generation + 1 }))
-  if (userId) adapters.delete(userId)
+  if (userId) forgetAdapters(userId)
   await old.dispose().catch((e) => console.warn('store dispose failed', e))
 }
 
@@ -41,7 +26,7 @@ export const userStoreOptions = (userId: string, token: string) =>
   storeOptions({
     storeId: userStoreId(userId),
     schema: userSchema,
-    adapter: adapterFor(userId),
+    adapter: adapterFor(userId, 'user', userStoreId(userId)),
     batchUpdates,
     syncPayloadSchema: SyncPayload,
     syncPayload: { authToken: token },
@@ -52,7 +37,7 @@ export const groupStoreOptions = (userId: string, groupId: string, token: string
   storeOptions({
     storeId: groupStoreId(groupId),
     schema: groupSchema,
-    adapter: adapterFor(userId),
+    adapter: adapterFor(userId, 'group', groupStoreId(groupId)),
     batchUpdates,
     syncPayloadSchema: SyncPayload,
     syncPayload: { authToken: token },

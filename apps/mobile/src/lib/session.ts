@@ -1,4 +1,4 @@
-import * as SecureStore from 'expo-secure-store'
+import { secureStorage } from './platform/secure'
 import { create } from 'zustand'
 
 export type Session = { token: string; userId: string; name: string }
@@ -18,18 +18,18 @@ export const useSession = create<SessionState>((set) => ({
   ready: false,
   load: async () => {
     try {
-      const raw = await SecureStore.getItemAsync(KEY)
+      const raw = await secureStorage.get(KEY)
       set({ session: raw ? (JSON.parse(raw) as Session) : null, ready: true })
     } catch {
       set({ session: null, ready: true })
     }
   },
   signIn: async (s) => {
-    await SecureStore.setItemAsync(KEY, JSON.stringify(s))
+    await secureStorage.set(KEY, JSON.stringify(s))
     set({ session: s })
   },
   signOut: async () => {
-    await SecureStore.deleteItemAsync(KEY)
+    await secureStorage.remove(KEY)
     set({ session: null })
   },
 }))

@@ -59,14 +59,17 @@ export const Field = ({ kind = 'flow', height = 340, style }: { kind?: FieldKind
     p.audioMixingMode = 'mixWithOthers'
   })
   useEffect(() => {
-    if (focused) player.play()
-    else player.pause()
+    try {
+      // on web play() returns a promise that rejects if the screen unmounts mid-start; harmless
+      const r = focused ? (player.play() as unknown) : (player.pause() as unknown)
+      ;(r as Promise<void> | undefined)?.catch?.(() => {})
+    } catch {}
   }, [focused, player])
   return (
     <View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, height, overflow: 'hidden', opacity: kind === 'glow' ? 0.8 : 1, backgroundColor: t.bg }, style]}>
-      <VideoView player={player} nativeControls={false} contentFit="cover" allowsPictureInPicture={false} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+      <VideoView player={player} nativeControls={false} contentFit="cover" allowsPictureInPicture={false} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 0 }} />
       {/* melt into the ground */}
-      <LinearGradient colors={[`${t.bg}00`, `${t.bg}99`, t.bg]} locations={[0, 0.5, 1]} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: height * 0.7 }} />
+      <LinearGradient colors={[`${t.bg}00`, `${t.bg}99`, t.bg]} locations={[0, 0.5, 1]} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: height * 0.7, zIndex: 1 }} />
     </View>
   )
 }

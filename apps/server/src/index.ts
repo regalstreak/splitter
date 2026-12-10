@@ -11,6 +11,7 @@ import { accessTokenFor, startWatch, syncHistory } from './gmail.ts'
 import { ingestEmail } from './ingest.ts'
 import { app } from './routes.ts'
 import { handleSync } from './sync.ts'
+import { serveWeb, wantsWeb } from './web.ts'
 
 export { SyncBackendDO } from './sync.ts'
 
@@ -21,6 +22,7 @@ export default {
       console.error('server misconfigured', problems)
       return new Response('Service unavailable', { status: 503 })
     }
+    if (wantsWeb(request, env)) return serveWeb(request, env)
     if (request.headers.get('content-length') && Number(request.headers.get('content-length')) > 1_000_000) return new Response('Payload too large', { status: 413 })
     const sync = matchSyncRequest(request as unknown as CfTypes.Request)
     if (sync) return handleSync(request, env, ctx, sync)

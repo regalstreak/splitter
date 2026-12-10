@@ -210,20 +210,21 @@ export const ackInbox = (env: Env, userId: string, ids: string[]) => {
 
 // ---- oauth state ---------------------------------------------------------------------------
 
-export type OAuthState = { state: string; user_id: string | null; mode: 'signin' | 'gmail'; code_challenge: string; created_at: number }
+export type OAuthClient = 'app' | 'web'
+export type OAuthState = { state: string; user_id: string | null; mode: 'signin' | 'gmail'; code_challenge: string; client: OAuthClient; created_at: number }
 
-export const saveOAuthState = (env: Env, s: { state: string; userId: string | null; mode: 'signin' | 'gmail'; codeChallenge: string }) =>
-  env.DB.prepare('INSERT INTO oauth_states (state, user_id, mode, code_challenge, created_at) VALUES (?, ?, ?, ?, ?)')
-    .bind(s.state, s.userId, s.mode, s.codeChallenge, Date.now())
+export const saveOAuthState = (env: Env, s: { state: string; userId: string | null; mode: 'signin' | 'gmail'; codeChallenge: string; client: OAuthClient }) =>
+  env.DB.prepare('INSERT INTO oauth_states (state, user_id, mode, code_challenge, client, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+    .bind(s.state, s.userId, s.mode, s.codeChallenge, s.client, Date.now())
     .run()
 
 export const peekOAuthState = (env: Env, state: string) =>
-  env.DB.prepare('SELECT state, user_id, mode, code_challenge, created_at FROM oauth_states WHERE state = ? AND created_at > ?').bind(state, Date.now() - 15 * 60_000).first<OAuthState>()
+  env.DB.prepare('SELECT state, user_id, mode, code_challenge, client, created_at FROM oauth_states WHERE state = ? AND created_at > ?').bind(state, Date.now() - 15 * 60_000).first<OAuthState>()
 
 /** Single use. */
 export const takeOAuthState = async (env: Env, state: string) => {
   if (!state || state.length > 64) return null
-  const row = await env.DB.prepare('DELETE FROM oauth_states WHERE state = ? RETURNING state, user_id, mode, code_challenge, created_at').bind(state).first<OAuthState>()
+  const row = await env.DB.prepare('DELETE FROM oauth_states WHERE state = ? RETURNING state, user_id, mode, code_challenge, client, created_at').bind(state).first<OAuthState>()
   if (!row || Date.now() - row.created_at > 15 * 60_000 || !row.code_challenge) return null
   return row
 }

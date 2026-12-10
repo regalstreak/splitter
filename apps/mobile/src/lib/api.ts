@@ -114,7 +114,7 @@ export const api = {
   inbox: () => request<{ items: InboxTxn[] }>('/inbox'),
   inboxItem: (id: string) => request<{ txn: InboxTxn }>(`/inbox/${encodeURIComponent(id)}`),
   rotateInvite: (groupId: string) => post<{ code: string; url: string; appUrl: string }>(`/groups/${groupId}/invite/rotate`, {}),
-  gmailLink: (codeChallenge: string) => post<{ url: string }>('/mail/gmail/link', { codeChallenge }),
+  gmailLink: (codeChallenge: string, client: 'app' | 'web' = 'app') => post<{ url: string }>('/mail/gmail/link', { codeChallenge, client }),
   gmailComplete: (code: string, codeVerifier: string) => post<{ ok: true; email: string }>('/mail/gmail/complete', { code, codeVerifier }),
   ack: (ids: string[]) => request('/inbox/ack', { method: 'POST', body: JSON.stringify({ ids }) }),
   mail: () => request<MailStatus>('/mail'),

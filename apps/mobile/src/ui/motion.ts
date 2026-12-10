@@ -1,4 +1,5 @@
-import { Easing, FadeIn, withDelay, withTiming } from 'react-native-reanimated'
+import { Platform } from 'react-native'
+import { Easing, FadeIn, FadeInDown, withDelay, withTiming } from 'react-native-reanimated'
 
 import { motion } from '../theme/tokens.ts'
 
@@ -13,6 +14,8 @@ export const EASE_COUNT = Easing.bezier(0.45, 0, 0.4, 1)
  */
 export const rise = (index = 0, distance: number = motion.riseRow, base = 0) => {
   const delay = base + Math.min(index, 6) * motion.stagger
+  // Reanimated on web only runs its predefined layout animations: same timing, fixed distance.
+  if (Platform.OS === 'web') return FadeInDown.duration(motion.enter).delay(delay).easing(EASE_OUT)
   return () => {
     'worklet'
     return {

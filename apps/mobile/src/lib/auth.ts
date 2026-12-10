@@ -1,8 +1,6 @@
 import * as AppleAuthentication from 'expo-apple-authentication'
 import Constants from 'expo-constants'
 import * as Device from 'expo-device'
-import { Directory } from 'expo-file-system'
-import * as SQLite from 'expo-sqlite'
 import * as WebBrowser from 'expo-web-browser'
 import { Platform } from 'react-native'
 
@@ -11,7 +9,8 @@ import { API_URL, APP_SCHEME } from './config.ts'
 import { makeNonce, makePkce } from './pkce.ts'
 import { kv } from './prefs.ts'
 import { useSession } from './session.ts'
-import { resetStores, userDataSubdir } from './stores.ts'
+import { wipeLocalData } from './platform/adapter'
+import { resetStores } from './stores.ts'
 
 export const device = () => ({ name: Device.deviceName ?? Device.modelName ?? Platform.OS, platform: Platform.OS })
 
@@ -54,8 +53,9 @@ export const signInWithApple = async () => {
 /** Returns null if the user cancelled. Only this app (holding the PKCE verifier) can redeem the code. */
 export const signInWithGoogle = async () => {
   const { verifier, challenge } = await makePkce()
-  const redirect = `${APP_SCHEME}://auth`
-  const result = await WebBrowser.openAuthSessionAsync(`${API_URL}/auth/google/start?code_challenge=${challenge}`, redirect)
+  const web = Platform.OS === 'web'
+  const redirect = web ? `${API_URL}/oauth/done` : `${APP_SCHEME}://auth`
+  const result = await WebBrowser.openAuthSessionAsync(`${API_URL}/auth/google/start?code_challenge=${challenge}${web ? '&client=web' : ''}`, redirect)
   if (result.type !== 'success') return null
   const url = new URL(result.url)
   const error = url.searchParams.get('error')
@@ -68,8 +68,9 @@ export const signInWithGoogle = async () => {
 /** Connect Gmail (read-only) to the signed-in account. Returns the connected address, or null if cancelled. */
 export const connectGmail = async () => {
   const { verifier, challenge } = await makePkce()
-  const { url } = await api.gmailLink(challenge)
-  const redirect = `${APP_SCHEME}://mail`
+  const web = Platform.OS === 'web'
+  const { url } = await api.gmailLink(challenge, web ? 'web' : 'app')
+  const redirect = web ? `${API_URL}/oauth/done` : `${APP_SCHEME}://mail`
   const result = await WebBrowser.openAuthSessionAsync(url, redirect)
   if (result.type !== 'success') return null
   const back = new URL(result.url)
@@ -91,26 +92,13 @@ export const devSignIn = (name: string) => api.devSignup({ name })
 
 const PENDING_WIPE = 'splitter.pendingWipe'
 
-const wipeLocalData = (userId: string) => {
-  try {
-    const base = SQLite.defaultDatabaseDirectory.startsWith('file://') ? SQLite.defaultDatabaseDirectory : `file://${SQLite.defaultDatabaseDirectory}`
-    const dir = new Directory(base, userDataSubdir(userId))
-    if (dir.exists) dir.delete()
-    return true
-  } catch (e) {
-    console.warn('local wipe failed; will retry on next launch', e)
-    return false
-  }
-}
-
 /** Finish any wipe that couldn't complete last time (e.g. a database was still open). Call at startup. */
-export const completePendingWipes = () => {
+export const completePendingWipes = async () => {
   const pending = kv.get<string[]>(PENDING_WIPE, [])
   if (!pending.length) return
-  kv.set(
-    PENDING_WIPE,
-    pending.filter((id) => !wipeLocalData(id)),
-  )
+  const left: string[] = []
+  for (const id of pending) if (!(await wipeLocalData(id))) left.push(id)
+  kv.set(PENDING_WIPE, left)
 }
 
 /**
@@ -132,7 +120,7 @@ export const signOut = async (opts: { everywhere?: boolean; skipServer?: boolean
   await useSession.getState().signOut()
   await resetStores(s.userId)
   kv.set(PENDING_WIPE, [...new Set([...kv.get<string[]>(PENDING_WIPE, []), s.userId])])
-  completePendingWipes()
+  await completePendingWipes()
 }
 
 /** Permanently delete the account on the server, then sign out and erase local data. */

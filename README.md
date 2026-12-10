@@ -37,6 +37,41 @@ then moved away from its look:
   No springs, no bounce (`ui/motion.ts`).
 - No emoji in the UI. Sentence case. Short, second-person copy.
 
+## Web app
+
+Until the App Store build is live, the same app runs in the browser. It's served by the API Worker
+itself (Workers static assets), so the browser talks to one origin: no CORS, and a strict
+Content-Security-Policy with no third-party scripts.
+
+```bash
+pnpm dev:server          # API on :8791 (WEB_ORIGINS in .dev.vars lets the dev web app call it)
+pnpm dev:web             # Expo web dev server on :8081
+pnpm build:web           # production export → apps/mobile/dist (served by the Worker)
+pnpm deploy              # builds the web app, then `wrangler deploy` (API + web together)
+```
+
+How it works:
+
+- **Offline data**: LiveStore's web adapter keeps SQLite in the browser's private file system
+  (OPFS), one directory per account and store, so sign-out can erase it. Metro can't bundle web
+  workers, so `scripts/build-web-workers.mjs` builds the leader and shared workers plus the SQLite
+  wasm into `public/livestore/` with esbuild; a small Babel plugin points the main thread's wasm
+  loader there. Tabs share one database through the shared worker.
+- **Platform files**: `lib/platform/*.web.ts` replace secure storage (localStorage + CSP),
+  preferences, the LiveStore adapter and the local wipe; `lib/notifications.web.ts` is a no-op.
+- **Routing**: browser page loads get the web app, everything else is API (`apps/server/src/web.ts`),
+  so `/groups` is the page on refresh and JSON for the app's own requests.
+- **Google sign-in**: the web app passes `client=web`; Google returns to `/oauth/done` on the same
+  origin, which hands the one-time code to the tab holding the PKCE verifier.
+- **Install**: a web manifest and iOS meta tags make "Add to Home Screen" open full screen with
+  its own icon. On wide screens the layout stays a centred phone-width column.
+
+Not on web (phone only): push notifications and split-from-notification, Sign in with Apple, the
+Face ID lock, and opening UPI apps from a desktop browser.
+
+Download size (brotli): app 1.2 MB, LiveStore workers 0.7 MB, SQLite wasm 0.25 MB, plus the
+1.4–1.7 MB art video. Hashed files are cached immutably.
+
 ## Performance
 
 Long lists are virtualised (FlashList), with no paging buttons: Home, the group page and search recycle rows, so

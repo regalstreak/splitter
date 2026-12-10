@@ -64,6 +64,15 @@
     },
     "extra": {
       "eas": {}
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/favicon.png",
+      "name": "Splitter",
+      "shortName": "Splitter",
+      "backgroundColor": "#000000",
+      "themeColor": "#000000"
     }
   }
 }

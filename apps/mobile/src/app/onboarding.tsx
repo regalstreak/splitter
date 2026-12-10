@@ -72,7 +72,7 @@ const StoryPage = ({
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <Field key={`top-${page}`} kind="flow" height={300} />
-      <Field key={`bottom-${page}`} kind="flow" height={260} style={{ top: undefined, bottom: 0, transform: [{ rotate: '180deg' }] }} />
+      <Field key={`bottom-${page}`} kind="flow" height={260} style={{ top: 'auto', bottom: 0, transform: [{ rotate: '180deg' }] }} />
       <View style={{ paddingTop: insets.top + 12, paddingHorizontal: 24, gap: 18 }}>
         <Timer index={page} count={PAGES.length} />
         <View style={{ alignItems: 'center' }}>

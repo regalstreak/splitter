@@ -9,6 +9,14 @@
     "bindings": [{ "name": "SYNC_BACKEND_DO", "class_name": "SyncBackendDO" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SyncBackendDO"] }],
+  // The web app (built by `pnpm build:web` into apps/mobile/dist). The Worker decides what is
+  // web vs API (src/web.ts), so it runs first; unknown app routes fall back to index.html.
+  "assets": {
+    "directory": "../mobile/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": true
+  },
   "d1_databases": [
     {
       "binding": "DB",

@@ -7,7 +7,10 @@
     "dev:server": "pnpm --filter @splitter/server dev",
     "dev:app": "pnpm --filter @splitter/mobile start",
     "test": "pnpm -r --if-present test",
-    "typecheck": "pnpm -r --if-present typecheck"
+    "typecheck": "pnpm -r --if-present typecheck",
+    "dev:web": "pnpm --filter @splitter/mobile web",
+    "build:web": "pnpm --filter @splitter/mobile build:web",
+    "deploy": "pnpm --filter @splitter/server deploy"
   },
   "engines": {
     "node": ">=24"

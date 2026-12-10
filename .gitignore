@@ -12,3 +12,7 @@ apps/mobile/android/
 tmp/
 .DS_Store
 coverage/
+
+# generated web build
+apps/mobile/public/livestore/
+apps/mobile/dist/

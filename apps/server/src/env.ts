@@ -29,6 +29,13 @@ export type Env = {
    * simulated bank alerts, and returns login codes in API responses. Set it in `.dev.vars`.
    */
   DEV_MODE?: string
+  /**
+   * Comma-separated origins allowed to call the API cross-origin (e.g. the Expo web dev server).
+   * Production web is served by this Worker (same origin), so leave it unset there.
+   */
+  WEB_ORIGINS?: string
+  /** The web app (Expo web export). Bound in wrangler.jsonc → "assets". */
+  ASSETS?: Fetcher
 }
 
 export const isDev = (env: Env) => env.DEV_MODE === 'true'

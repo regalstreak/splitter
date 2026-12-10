@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --port 8791 --ip 0.0.0.0",
-    "deploy": "wrangler deploy",
+    "deploy": "pnpm --filter @splitter/mobile build:web && wrangler deploy",
     "db:migrate:local": "wrangler d1 migrations apply splitter --local",
     "db:migrate:remote": "wrangler d1 migrations apply splitter --remote",
     "typecheck": "tsc -p . --noEmit",
