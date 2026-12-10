@@ -56,9 +56,9 @@
     "WEB_ORIGINS": "https://gosplitter.com",
     "INBOUND_EMAIL_DOMAIN": "gosplitter.com",
     "GOOGLE_CLIENT_ID": "",
-    "GMAIL_PUBSUB_TOPIC": "",
-    "PUBSUB_AUDIENCE": "",
-    "PUBSUB_SERVICE_ACCOUNT": "",
+    "GMAIL_PUBSUB_TOPIC": "projects/gosplitter-app/topics/gmail-push",
+    "PUBSUB_AUDIENCE": "https://api.gosplitter.com/gmail/push",
+    "PUBSUB_SERVICE_ACCOUNT": "gmail-push-auth@gosplitter-app.iam.gserviceaccount.com",
     "APPLE_AUDIENCES": "com.regalstreak.splitter",
     "EMAIL_FROM": "Splitter <login@gosplitter.com>",
     // privacy / terms pages and support links
