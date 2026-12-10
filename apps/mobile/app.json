@@ -10,7 +10,7 @@
     "newArchEnabled": true,
     "backgroundColor": "#000000",
     "ios": {
-      "bundleIdentifier": "com.regalstreak.splitter",
+      "bundleIdentifier": "me.neilagarwal.splitter",
       "supportsTablet": false,
       "infoPlist": {
         "LSApplicationQueriesSchemes": [

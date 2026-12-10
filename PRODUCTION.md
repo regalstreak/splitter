@@ -37,3 +37,9 @@ keys or decisions that only the owner can make.
 | 10 | Expo account (EAS) + access token, FCM key | builds, push notifications | `EXPO_ACCESS_TOKEN`, EAS credentials. Firebase is on project `gosplitter-app` (Android app `me.neilagarwal.splitter`, `apps/mobile/google-services.json`). FCM V1 key: `.secrets/fcm-service-account.json` (service account `fcm-sender`) → upload with `eas credentials` → Android → FCM V1. |
 | 11 | Reviewer email + 6-digit code | store review | `REVIEW_LOGIN` |
 | 12 | Store listing: description, screenshots, support URL, privacy answers | store submission | App Store Connect / Play Console |
+
+## App identifiers
+- Android package / iOS bundle ID: `me.neilagarwal.splitter` (was `com.regalstreak.splitter`; the server still accepts the old one for Apple sign-in and universal links during the switch).
+- EAS project `@dhaiwat10/splitter`. Android release keystore: `.secrets/splitter-android.jks` (+ `.keystore.txt`), also uploaded to EAS as "Splitter release key". Its SHA-256 is `ANDROID_CERT_SHA256` in wrangler.jsonc.
+- iOS: Apple team SBX85HC7ML (Dhaiwat Pandya, Individual). The new bundle ID needs an App ID + profile from the first `eas build -p ios` (Apple login) and a new App Store Connect app; put its id back in eas.json `submit.production.ios.ascAppId`.
+

@@ -60,14 +60,14 @@
     "GMAIL_PUBSUB_TOPIC": "projects/gosplitter-app/topics/gmail-push",
     "PUBSUB_AUDIENCE": "https://api.gosplitter.com/gmail/push",
     "PUBSUB_SERVICE_ACCOUNT": "gmail-push-auth@gosplitter-app.iam.gserviceaccount.com",
-    "APPLE_AUDIENCES": "com.regalstreak.splitter",
+    "APPLE_AUDIENCES": "me.neilagarwal.splitter,com.regalstreak.splitter",
     "EMAIL_FROM": "Splitter <login@gosplitter.com>",
     // privacy / terms pages and support links
     "LEGAL_ENTITY": "",
     "SUPPORT_EMAIL": "support@gosplitter.com",
     // invite links open the phone app (apple-app-site-association / assetlinks.json)
     "APPLE_TEAM_ID": "SBX85HC7ML",
-    "ANDROID_CERT_SHA256": ""
+    "ANDROID_CERT_SHA256": "8A:E3:0D:E6:F8:6A:C1:71:CD:7F:89:11:CC:E3:A2:36:24:71:61:09:55:AE:DB:FD:7C:80:4B:A4:19:15:BC:BD"
   },
   // Workers AI parses bank emails in formats the regexes don't know
   "ai": { "binding": "AI" },
