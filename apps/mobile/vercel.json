@@ -1,0 +1,33 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "cleanUrls": false,
+  "trailingSlash": false,
+  "redirects": [{ "source": "/:path*", "has": [{ "type": "host", "value": "www.gosplitter.com" }], "destination": "https://gosplitter.com/:path*", "permanent": true }],
+  "rewrites": [
+    { "source": "/privacy", "destination": "https://api.gosplitter.com/privacy" },
+    { "source": "/terms", "destination": "https://api.gosplitter.com/terms" },
+    { "source": "/delete-account", "destination": "https://api.gosplitter.com/delete-account" },
+    { "source": "/j/:code", "destination": "https://api.gosplitter.com/j/:code" },
+    { "source": "/.well-known/apple-app-site-association", "destination": "https://api.gosplitter.com/.well-known/apple-app-site-association" },
+    { "source": "/.well-known/assetlinks.json", "destination": "https://api.gosplitter.com/.well-known/assetlinks.json" },
+    { "source": "/((?!_expo/|assets/|livestore/).*)", "destination": "/index.html" }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self' https://api.gosplitter.com wss://api.gosplitter.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+        },
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "no-referrer" },
+        { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=(), payment=()" },
+        { "key": "Strict-Transport-Security", "value": "max-age=31536000; includeSubDomains" },
+        { "key": "Cache-Control", "value": "no-cache" }
+      ]
+    },
+    { "source": "/_expo/static/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] },
+    { "source": "/assets/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] }
+  ]
+}

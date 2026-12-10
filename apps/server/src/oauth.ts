@@ -16,6 +16,7 @@
 import { AuthorizationError, CimdFetchError, getOAuthApi, OAuthProvider, type ConsentDescription, type OAuthProviderOptions } from '@cloudflare/workers-oauth-provider'
 
 import type { Env } from './env.ts'
+import { webUrl } from './env.ts'
 import { mcpHandler } from './mcp.ts'
 import { sha256Hex } from './security.ts'
 
@@ -63,7 +64,7 @@ export const startAuthorize = async (request: Request, env: Env) => {
     const consent = await oauth.beginConsent(authRequest)
     await env.OAUTH_KV.put(await consentKey(consent.handle), JSON.stringify(details), { expirationTtl: 600 })
     // the fragment never reaches a server log
-    consent.headers.set('Location', `${env.PUBLIC_URL}/connect#handle=${encodeURIComponent(consent.handle)}`)
+    consent.headers.set('Location', `${webUrl(env)}/connect#handle=${encodeURIComponent(consent.handle)}`)
     return new Response(null, { status: 302, headers: consent.headers })
   } catch (error) {
     if (error instanceof AuthorizationError && error.redirectTo) return Response.redirect(error.redirectTo, 302)

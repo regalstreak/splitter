@@ -40,6 +40,11 @@ const csp = (host: string) =>
   ].join('; ')
 
 export const serveWeb = async (request: Request, env: Env) => {
+  // the web app is hosted elsewhere (Vercel): send browsers there, same path
+  if (env.WEB_URL && new URL(env.WEB_URL).host !== new URL(request.url).host) {
+    const u = new URL(request.url)
+    return Response.redirect(`${env.WEB_URL.replace(/\/$/, '')}${u.pathname}${u.search}`, 302)
+  }
   const res = await env.ASSETS!.fetch(request)
   const out = new Response(res.body, res)
   const { pathname, host } = new URL(request.url)

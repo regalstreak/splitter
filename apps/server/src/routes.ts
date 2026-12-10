@@ -50,7 +50,7 @@ import {
   upsertMailConnection,
   type UserRow,
 } from './db.ts'
-import { isDev, type Env } from './env.ts'
+import { isDev, type Env, webUrl } from './env.ts'
 import { backfill, decodeIdToken, exchangeCode, getProfile, GMAIL_SCOPE, googleConfigured, revokeMailConnection, startWatch, syncHistory } from './gmail.ts'
 import { verifyPubSubRequest } from './inbound-auth.ts'
 import { consentInfo, decideConsent, listConnections, revokeAllConnections, startAuthorize } from './oauth.ts'
@@ -70,7 +70,9 @@ app.use('*', secureHeaders())
 app.use('*', (c, next) => {
   const allowed = (c.env.WEB_ORIGINS ?? '').split(',').map((o) => o.trim()).filter(Boolean)
   if (!allowed.length) return next()
-  return cors({ origin: (o) => (allowed.includes(o) ? o : null), allowHeaders: ['authorization', 'content-type'], allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], maxAge: 600 })(c, next)
+  // credentials only matter for /oauth/consent: the MCP consent cookie (SameSite=Lax, this host) is
+  // sent by the web app on gosplitter.com because the two are the same site
+  return cors({ origin: (o) => (allowed.includes(o) ? o : null), allowHeaders: ['authorization', 'content-type'], allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], credentials: true, maxAge: 600 })(c, next)
 })
 app.use('*', bodyLimit({ maxSize: 256 * 1024, onError: (c) => c.json({ error: 'Request too large' }, 413) }))
 
@@ -212,7 +214,7 @@ app.get('/auth/google/continue', async (c) => {
  * Never a URL taken from the request.
  */
 const backTo = (c: Ctx, client: OAuthClient) => (path: 'auth' | 'mail', params: Record<string, string>) =>
-  c.redirect(client === 'web' ? `${c.env.PUBLIC_URL}/oauth/done?${new URLSearchParams({ ...params, flow: path })}` : `${c.env.APP_SCHEME}://${path}?${new URLSearchParams(params)}`)
+  c.redirect(client === 'web' ? `${webUrl(c.env)}/oauth/done?${new URLSearchParams({ ...params, flow: path })}` : `${c.env.APP_SCHEME}://${path}?${new URLSearchParams(params)}`)
 
 app.get('/auth/google/callback', async (c) => {
   const state = await takeOAuthState(c.env, c.req.query('state') ?? '')
@@ -412,7 +414,7 @@ app.get('/groups/:id/invite', auth, async (c) => {
   return c.json({
     code: group.invite_code,
     expiresAt: group.invite_expires_at,
-    url: `${c.env.PUBLIC_URL}/j/${group.invite_code}`,
+    url: `${webUrl(c.env)}/j/${group.invite_code}`,
     appUrl: `${c.env.APP_SCHEME}://join/${group.invite_code}`,
   })
 })

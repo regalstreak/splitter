@@ -11,6 +11,8 @@ export type Env = {
 
   APP_SCHEME: string
   PUBLIC_URL: string
+  /** Where the web app lives when it isn't served by this Worker (e.g. https://gosplitter.com on Vercel). */
+  WEB_URL?: string
   INBOUND_EMAIL_DOMAIN: string
   GOOGLE_CLIENT_ID: string
   GMAIL_PUBSUB_TOPIC: string
@@ -54,6 +56,9 @@ export type Env = {
 }
 
 export const isDev = (env: Env) => env.DEV_MODE === 'true'
+
+/** The web app's origin: WEB_URL when it's hosted separately, else this Worker. */
+export const webUrl = (env: Env) => (env.WEB_URL || env.PUBLIC_URL).replace(/\/$/, '')
 
 /** Fail closed if a production deploy is misconfigured. */
 export const configProblems = (env: Env): string[] => {

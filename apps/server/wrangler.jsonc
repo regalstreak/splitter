@@ -2,6 +2,9 @@
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "splitter-server",
   "main": "src/index.ts",
+  // API, sync, MCP. The web app is on Vercel at gosplitter.com (apps/mobile/vercel.json).
+  "routes": [{ "pattern": "api.gosplitter.com", "custom_domain": true }],
+  "workers_dev": false,
   // Keep below 2026-10-01: newer dates change Durable Object eviction (pending I/O keeps DOs awake).
   "compatibility_date": "2026-09-15",
   // global_fetch_strictly_public: required to fetch MCP clients' Client ID Metadata Documents safely
@@ -22,7 +25,7 @@
     {
       "binding": "OAUTH_KV",
       // replace with the id from `wrangler kv namespace create OAUTH_KV` before deploying
-      "id": "00000000000000000000000000000000"
+      "id": "cba0369dfebb4bb487dfb6d2c0906dd6"
     }
   ],
   // The web app (built by `pnpm build:web` into apps/mobile/dist). The Worker decides what is
@@ -38,7 +41,7 @@
       "binding": "DB",
       "database_name": "splitter",
       // replace with the id from `wrangler d1 create splitter` before deploying
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "38a00c24-251a-49f5-9eb3-e97fc69d34de",
       "migrations_dir": "migrations"
     }
   ],
@@ -48,22 +51,24 @@
   // The Worker refuses to serve if PUBLIC_URL is not https outside dev mode.
   "vars": {
     "APP_SCHEME": "splitter",
-    "PUBLIC_URL": "https://splitter-server.YOUR-SUBDOMAIN.workers.dev",
-    "INBOUND_EMAIL_DOMAIN": "in.splitter.example",
+    "PUBLIC_URL": "https://api.gosplitter.com",
+    "WEB_URL": "https://gosplitter.com",
+    "WEB_ORIGINS": "https://gosplitter.com",
+    "INBOUND_EMAIL_DOMAIN": "gosplitter.com",
     "GOOGLE_CLIENT_ID": "",
     "GMAIL_PUBSUB_TOPIC": "",
     "PUBSUB_AUDIENCE": "",
     "PUBSUB_SERVICE_ACCOUNT": "",
     "APPLE_AUDIENCES": "com.regalstreak.splitter",
-    "EMAIL_FROM": "",
+    "EMAIL_FROM": "Splitter <login@gosplitter.com>",
     // privacy / terms pages and support links
     "LEGAL_ENTITY": "",
-    "SUPPORT_EMAIL": "",
+    "SUPPORT_EMAIL": "support@gosplitter.com",
     // invite links open the phone app (apple-app-site-association / assetlinks.json)
     "APPLE_TEAM_ID": "",
     "ANDROID_CERT_SHA256": ""
   },
-  // Optional: Workers AI for parsing unknown bank email formats. Uncomment after `wrangler login`.
-  // "ai": { "binding": "AI" },
+  // Workers AI parses bank emails in formats the regexes don't know
+  "ai": { "binding": "AI" },
   "observability": { "enabled": true }
 }

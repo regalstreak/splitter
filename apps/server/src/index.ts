@@ -30,6 +30,12 @@ const app: ExportedHandler<Env> = {
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext) {
+    // www.<domain> → <domain>, keeping the path
+    const url = new URL(request.url)
+    if (url.hostname.startsWith('www.')) {
+      url.hostname = url.hostname.slice(4)
+      return Response.redirect(url.toString(), 301)
+    }
     const problems = configProblems(env)
     if (problems.length) {
       console.error('server misconfigured', problems)

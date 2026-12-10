@@ -30,7 +30,9 @@ export const request = async <T>(path: string, init: RequestInit & { auth?: bool
   try {
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), 12_000)
-    res = await fetch(`${API_URL}${path}`, { ...init, headers, signal: controller.signal })
+    // the MCP consent cookie lives on the API host; send it for those two calls only
+    const credentials: RequestCredentials = path.startsWith('/oauth/consent') ? 'include' : 'same-origin'
+    res = await fetch(`${API_URL}${path}`, { ...init, headers, credentials, signal: controller.signal })
     clearTimeout(timer)
   } catch {
     useOnline.setState({ online: false })

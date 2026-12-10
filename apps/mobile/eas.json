@@ -15,14 +15,14 @@
     "preview": {
       "distribution": "internal",
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://splitter-server.YOUR-SUBDOMAIN.workers.dev",
+        "EXPO_PUBLIC_API_URL": "https://api.gosplitter.com",
         "APP_VARIANT": "production"
       }
     },
     "production": {
       "autoIncrement": true,
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://splitter-server.YOUR-SUBDOMAIN.workers.dev",
+        "EXPO_PUBLIC_API_URL": "https://api.gosplitter.com",
         "APP_VARIANT": "production"
       }
     }
