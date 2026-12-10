@@ -63,7 +63,10 @@
       "typedRoutes": false
     },
     "extra": {
-      "eas": {}
+      "eas": {
+        "projectId": "05258394-2444-4163-818b-47e3183c5a46"
+      },
+      "router": {}
     },
     "web": {
       "bundler": "metro",
@@ -73,6 +76,7 @@
       "shortName": "Splitter",
       "backgroundColor": "#000000",
       "themeColor": "#000000"
-    }
+    },
+    "owner": "dhaiwat10"
   }
 }

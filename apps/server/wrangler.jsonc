@@ -65,7 +65,7 @@
     "LEGAL_ENTITY": "",
     "SUPPORT_EMAIL": "support@gosplitter.com",
     // invite links open the phone app (apple-app-site-association / assetlinks.json)
-    "APPLE_TEAM_ID": "",
+    "APPLE_TEAM_ID": "SBX85HC7ML",
     "ANDROID_CERT_SHA256": ""
   },
   // Workers AI parses bank emails in formats the regexes don't know

@@ -20,7 +20,12 @@ const domain = process.env.APP_DOMAIN
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...(config as ExpoConfig),
-  ios: { ...config.ios, usesAppleSignIn: appleSignIn, ...(domain ? { associatedDomains: [`applinks:${domain}`] } : {}) },
+  ios: {
+    ...config.ios,
+    usesAppleSignIn: appleSignIn,
+    ...(domain ? { associatedDomains: [`applinks:${domain}`] } : {}),
+    ...(production ? { infoPlist: { ...config.ios?.infoPlist, NSAppTransportSecurity: { NSAllowsArbitraryLoads: false, NSAllowsLocalNetworking: false } } } : {}),
+  },
   android: {
     ...config.android,
     ...(domain

@@ -16,18 +16,24 @@
       "distribution": "internal",
       "env": {
         "EXPO_PUBLIC_API_URL": "https://api.gosplitter.com",
-        "APP_VARIANT": "production"
+        "APP_VARIANT": "production",
+        "APP_DOMAIN": "gosplitter.com"
       }
     },
     "production": {
       "autoIncrement": true,
       "env": {
         "EXPO_PUBLIC_API_URL": "https://api.gosplitter.com",
-        "APP_VARIANT": "production"
+        "APP_VARIANT": "production",
+        "APP_DOMAIN": "gosplitter.com"
       }
     }
   },
   "submit": {
-    "production": {}
+    "production": {
+      "ios": {
+        "ascAppId": "6845576594"
+      }
+    }
   }
 }
