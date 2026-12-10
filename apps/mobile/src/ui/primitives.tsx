@@ -352,6 +352,9 @@ export const Chip = ({
   const fg = selected ? t.accentText : t.text
   return (
     <Tap
+      // Remount on toggle: Reanimated can keep the pre-press background on an animated view,
+      // which left the chip looking unselected after a tap.
+      key={selected ? 'on' : 'off'}
       testID={testID}
       onPress={onPress}
       haptic="select"
@@ -386,7 +389,7 @@ export const Segmented = <T extends string>({ options, value, onChange }: { opti
         const active = o.value === value
         return (
           <Tap
-            key={o.value}
+            key={`${o.value}:${active}`}
             accessibilityRole="button"
             accessibilityLabel={o.label}
             accessibilityState={{ selected: active }}

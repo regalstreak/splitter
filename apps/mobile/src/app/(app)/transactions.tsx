@@ -10,6 +10,7 @@ import { useFeed, type FeedItem } from '../../lib/spend.ts'
 import { useTheme } from '../../theme/index.tsx'
 import { Header, usePageLayout } from '../../ui/layout.tsx'
 import { Chip, Empty, IconButton, Input } from '../../ui/primitives.tsx'
+import { RangePicker, rangeLabel } from '../../ui/rangePicker.tsx'
 
 const FILTERS = [
   { value: 'all', label: 'All' },
@@ -64,6 +65,8 @@ export default function Transactions() {
     ? (ranges.find((r) => r.key === params.month) ?? ranges.find((r) => r.key === (params.month === monthKey(Date.now()) ? 'this' : 'last')) ?? null)
     : null
   const [range, setRange] = useState<Range | null>(initialRange)
+  const [picking, setPicking] = useState(false)
+  const custom = range?.key === 'custom' ? range : null
 
   const rows = useMemo(() => {
     const query = q.trim().toLowerCase().replace(/[₹,]/g, '')
@@ -97,6 +100,7 @@ export default function Transactions() {
         <Input testID="txn-search" placeholder="Place, group, card, date or amount" value={q} onChangeText={setQ} clearButtonMode="while-editing" style={{ height: 46 }} />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
           <Chip label="Any time" icon="calendar-outline" selected={!range} onPress={() => setRange(null)} />
+          <Chip label={custom ? custom.label : 'Custom'} icon={custom ? undefined : 'options-outline'} selected={Boolean(custom)} onPress={() => setPicking(true)} />
           {ranges.map((r) => (
             <Chip key={r.key} label={r.label} selected={range?.key === r.key} onPress={() => setRange(r)} />
           ))}
@@ -114,8 +118,17 @@ export default function Transactions() {
         keyExtractor={(i) => i.key}
         getItemType={(i) => i.kind}
         contentContainerStyle={{ paddingHorizontal: page.pad, paddingBottom: 60 }}
-        ListEmptyComponent={<Empty title="Nothing here" body={q ? 'Try a different search.' : 'Connect your mail or add a spend by hand.'} />}
+        ListEmptyComponent={<Empty title="Nothing here" body={q ? 'Try a different search.' : 'Forward your bank alerts or add a spend by hand.'} />}
         renderItem={({ item }) => (item.kind === 'day' ? <DayHeader at={item.at} /> : <FeedRow item={item.item} />)}
+      />
+      <RangePicker
+        visible={picking}
+        initial={range}
+        onClose={() => setPicking(false)}
+        onApply={(start, end) => {
+          setRange({ key: 'custom', label: rangeLabel(start, end), start, end })
+          setPicking(false)
+        }}
       />
     </View>
   )
