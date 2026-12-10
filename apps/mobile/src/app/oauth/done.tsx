@@ -1,7 +1,7 @@
-import * as WebBrowser from 'expo-web-browser'
 import { useEffect } from 'react'
 import { View } from 'react-native'
 
+import { completeOAuthPopup } from '../../lib/webAuth.ts'
 import { useTheme } from '../../theme/index.tsx'
 import { Mark } from '../../ui/art.tsx'
 import { Text } from '../../ui/primitives.tsx'
@@ -13,7 +13,9 @@ import { Text } from '../../ui/primitives.tsx'
 export default function OAuthDone() {
   const t = useTheme()
   useEffect(() => {
-    WebBrowser.maybeCompleteAuthSession()
+    completeOAuthPopup()
+    const id = setTimeout(() => window.close(), 400)
+    return () => clearTimeout(id)
   }, [])
   return (
     <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, backgroundColor: t.bg }}>

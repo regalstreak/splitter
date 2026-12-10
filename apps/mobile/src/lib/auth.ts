@@ -8,6 +8,7 @@ import { api, ApiError, setUnauthorizedHandler, type SignInResult } from './api.
 import { API_URL, APP_SCHEME } from './config.ts'
 import { makeNonce, makePkce } from './pkce.ts'
 import { kv } from './prefs.ts'
+import { openOAuthPopup } from './webAuth.ts'
 import { useSession } from './session.ts'
 import { wipeLocalData } from './platform/adapter'
 import { resetStores } from './stores.ts'
@@ -54,8 +55,8 @@ export const signInWithApple = async () => {
 export const signInWithGoogle = async () => {
   const { verifier, challenge } = await makePkce()
   const web = Platform.OS === 'web'
-  const redirect = web ? `${API_URL}/oauth/done` : `${APP_SCHEME}://auth`
-  const result = await WebBrowser.openAuthSessionAsync(`${API_URL}/auth/google/start?code_challenge=${challenge}${web ? '&client=web' : ''}`, redirect)
+  const start = `${API_URL}/auth/google/start?code_challenge=${challenge}${web ? '&client=web' : ''}`
+  const result = web ? await openOAuthPopup(start) : await WebBrowser.openAuthSessionAsync(start, `${APP_SCHEME}://auth`)
   if (result.type !== 'success') return null
   const url = new URL(result.url)
   const error = url.searchParams.get('error')
@@ -70,8 +71,7 @@ export const connectGmail = async () => {
   const { verifier, challenge } = await makePkce()
   const web = Platform.OS === 'web'
   const { url } = await api.gmailLink(challenge, web ? 'web' : 'app')
-  const redirect = web ? `${API_URL}/oauth/done` : `${APP_SCHEME}://mail`
-  const result = await WebBrowser.openAuthSessionAsync(url, redirect)
+  const result = web ? await openOAuthPopup(url) : await WebBrowser.openAuthSessionAsync(url, `${APP_SCHEME}://mail`)
   if (result.type !== 'success') return null
   const back = new URL(result.url)
   const error = back.searchParams.get('error')
