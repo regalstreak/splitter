@@ -4,7 +4,7 @@ import { DarkTheme, DefaultTheme, ThemeProvider as NavThemeProvider } from '@rea
 import { StoreRegistryProvider } from '@livestore/react'
 import { useFonts } from 'expo-font'
 import * as SplashScreen from 'expo-splash-screen'
-import { router, Stack } from 'expo-router'
+import { router, Stack, usePathname } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import * as SystemUI from 'expo-system-ui'
 import { useEffect, useMemo, type ReactNode } from 'react'
@@ -103,8 +103,10 @@ const WebFrame = ({ children }: { children: ReactNode }) => {
   const t = useTheme()
   const desktop = useDesktop()
   const signedIn = useSession((s) => Boolean(s.session))
-  // signed-out screens (welcome, sign-in) stay a phone-shaped column even on a desktop
-  if (Platform.OS !== 'web' || (desktop && signedIn)) return <>{children}</>
+  const path = usePathname()
+  // signed out on a desktop: onboarding lays itself out across the window; the other signed-out
+  // pages (assistant consent, invite hand-off) stay a centred column
+  if (Platform.OS !== 'web' || (desktop && (signedIn || path.startsWith('/onboarding')))) return <>{children}</>
   return (
     <View style={{ flex: 1, backgroundColor: t.bg, alignItems: 'center' }}>
       <View style={{ flex: 1, width: '100%', maxWidth: 520, borderLeftWidth: 1, borderRightWidth: 1, borderColor: t.border, overflow: 'hidden' }}>{children}</View>

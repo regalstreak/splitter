@@ -8,7 +8,8 @@
     "android": "expo run:android",
     "typecheck": "tsc --noEmit",
     "web": "node scripts/build-web-workers.mjs && expo start --web",
-    "build:web": "node scripts/build-web-workers.mjs && expo export -p web --clear"
+    "build:web": "node scripts/build-web-workers.mjs && expo export -p web --clear",
+    "deploy:web": "bash scripts/deploy-web.sh"
   },
   "dependencies": {
     "@expo/metro-runtime": "~6.1.2",

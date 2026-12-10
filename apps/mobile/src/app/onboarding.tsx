@@ -1,7 +1,8 @@
 import { isValidVpa } from '@splitter/core'
 import * as AppleAuthentication from 'expo-apple-authentication'
-import { useEffect, useState, type ReactNode } from 'react'
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native'
+import { LinearGradient } from 'expo-linear-gradient'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, useWindowDimensions, View } from 'react-native'
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
@@ -10,9 +11,10 @@ import { api, type AuthMethods, type SignInResult } from '../lib/api.ts'
 import { appleAvailable, completeSignIn, devSignIn, sendEmailCode, signInWithApple, signInWithGoogle, verifyEmailCode } from '../lib/auth.ts'
 import { useTheme } from '../theme/index.tsx'
 import { Field, Mark } from '../ui/art.tsx'
+import { useDesktop } from '../ui/desktop.tsx'
 import { Header, toast } from '../ui/layout.tsx'
 import { fadeBody, rise } from '../ui/motion.ts'
-import { Button, Input, Text } from '../ui/primitives.tsx'
+import { Button, Input, Tap, Text } from '../ui/primitives.tsx'
 
 const PAGES: { title: string; body: string }[] = [
   { title: 'Card swiped? Split it from the notification.', body: 'One tap sends it to your flat. No typing.' },
@@ -107,9 +109,88 @@ const StoryPage = ({
 
 type Step = 'intro' | 'methods' | 'email' | 'code' | 'profile'
 
-const Shell = ({ title, body, onBack, children, footer }: { title: string; body?: string; onBack: () => void; children?: ReactNode; footer?: ReactNode }) => {
+/** True inside the desktop layout: the sign-in steps sit in the right-hand pane. */
+const Wide = createContext(false)
+
+/**
+ * Desktop: the story fills the left of the window (artwork, brand, the rotating lines in large
+ * type) and the sign-in steps are centred on the right. Phones keep the full-screen story + steps.
+ */
+const DesktopFrame = ({ children }: { children: ReactNode }) => {
+  const t = useTheme()
+  const { height, width } = useWindowDimensions()
+  const [page, setPage] = useState(0)
+  useEffect(() => {
+    const timer = setTimeout(() => setPage((p) => (p + 1) % PAGES.length), PAGE_MS)
+    return () => clearTimeout(timer)
+  }, [page])
+  const cur = PAGES[page]!
+  const big = width >= 1280
+  return (
+    <View style={{ flex: 1, flexDirection: 'row', backgroundColor: t.bg }}>
+      <Pressable accessibilityLabel="Next" onPress={() => setPage((page + 1) % PAGES.length)} style={{ flex: 1.2, overflow: 'hidden', cursor: 'auto' } as never}>
+        <Field kind="flow" height={height} />
+        {/* melt into the sign-in pane */}
+        <LinearGradient colors={[`${t.bg}00`, t.bg]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ position: 'absolute', top: 0, bottom: 0, right: 0, width: 200, zIndex: 1 }} />
+        <View style={{ flex: 1, padding: big ? 64 : 48, justifyContent: 'space-between', zIndex: 2 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <Mark size={34} />
+            <Text variant="title">Splitter</Text>
+          </View>
+          <View style={{ maxWidth: 620, gap: 22 }}>
+            <View style={{ width: 180 }}>
+              <Timer index={page} count={PAGES.length} />
+            </View>
+            <Animated.View key={`t-${page}`} entering={rise(0, 48)}>
+              <Text variant="hero" tone="accent" style={{ fontSize: big ? 64 : 52, lineHeight: big ? 70 : 58 }}>
+                {cur.title}
+              </Text>
+            </Animated.View>
+            <Animated.View key={`b-${page}`} entering={fadeBody(800)}>
+              <Text variant="body" tone="secondary" style={{ fontSize: 19, lineHeight: 28 }}>
+                {cur.body}
+              </Text>
+            </Animated.View>
+          </View>
+        </View>
+      </Pressable>
+      <View style={{ flex: 1, minWidth: 440, maxWidth: 640, alignItems: 'center' }}>
+        <View style={{ flex: 1, width: '100%', maxWidth: 420 }}>
+          <Wide.Provider value>{children}</Wide.Provider>
+        </View>
+      </View>
+    </View>
+  )
+}
+
+const Shell = ({ title, body, onBack, children, footer }: { title: string; body?: string; onBack?: () => void; children?: ReactNode; footer?: ReactNode }) => {
   const t = useTheme()
   const insets = useSafeAreaInsets()
+  const wide = useContext(Wide)
+  if (wide)
+    return (
+      <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 48 }} keyboardShouldPersistTaps="handled">
+        {onBack ? (
+          <Tap onPress={onBack} accessibilityLabel="Back" style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginBottom: 28 }}>
+            <Text variant="caption" tone="secondary">
+              ← Back
+            </Text>
+          </Tap>
+        ) : null}
+        <Animated.View key={title} entering={rise(0, 24)}>
+          <Text variant="display" tone="accent" style={{ fontSize: 34, lineHeight: 40 }}>
+            {title}
+          </Text>
+          {body ? (
+            <Text variant="body" tone="secondary" style={{ marginTop: 12 }}>
+              {body}
+            </Text>
+          ) : null}
+        </Animated.View>
+        <View style={{ gap: 14, marginTop: 32 }}>{children}</View>
+        {footer ? <View style={{ gap: 10, marginTop: 20 }}>{footer}</View> : null}
+      </ScrollView>
+    )
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <Field kind="glow" height={420} />
@@ -140,7 +221,17 @@ const Shell = ({ title, body, onBack, children, footer }: { title: string; body?
 }
 
 export default function Onboarding() {
-  const [step, setStep] = useState<Step>('intro')
+  const desktop = useDesktop()
+  const content = <Steps desktop={desktop} />
+  return desktop ? <DesktopFrame>{content}</DesktopFrame> : content
+}
+
+function Steps({ desktop }: { desktop: boolean }) {
+  // on desktop the story is always on screen, so sign-in starts straight away
+  const [step, setStep] = useState<Step>(desktop ? 'methods' : 'intro')
+  useEffect(() => {
+    if (desktop && step === 'intro') setStep('methods')
+  }, [desktop, step])
   const [methods, setMethods] = useState<AuthMethods | null>(null)
   const [apple, setApple] = useState(false)
   const [email, setEmail] = useState('')
@@ -219,7 +310,7 @@ export default function Onboarding() {
       <Shell
         title="Sign in to Splitter"
         body="Your groups and spends sync across your devices. We never post or send anything for you."
-        onBack={() => setStep('intro')}
+        onBack={desktop ? undefined : () => setStep('intro')}
       >
         {methods === null ? <Text tone="secondary">Can’t reach the server. Check your connection and try again.</Text> : null}
         {none ? <Text tone="secondary">Sign-in isn’t configured on this server yet.</Text> : null}
