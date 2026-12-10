@@ -480,6 +480,7 @@ app.get('/mail', auth, async (c) => {
     c.env.DB.prepare('SELECT code, link, received_at FROM forwarding_codes WHERE user_id = ?').bind(userId).first<{ code: string; link: string | null; received_at: number }>(),
   ])
   return c.json({
+    email: user!.email,
     googleConfigured: googleConfigured(c.env),
     gmailConnect: gmailConnectEnabled(c.env),
     gmail: gmail ? { email: gmail.email, status: gmail.status, lastSyncAt: gmail.last_sync_at, lastError: gmail.last_error, push: Boolean(gmail.watch_expires_at) } : null,

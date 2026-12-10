@@ -71,6 +71,7 @@ export type InboxTxn = {
 export type PublicUser = { id: string; name: string; email: string | null; upiVpa: string | null; forwardingAddress: string; notifyMinAmount: number }
 
 export type MailStatus = {
+  email: string | null
   googleConfigured: boolean
   gmailConnect: boolean
   gmail: { email: string; status: string; lastSyncAt: number | null; lastError: string | null; push: boolean } | null

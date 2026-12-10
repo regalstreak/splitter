@@ -67,7 +67,16 @@ export const Field = ({ kind = 'flow', height = 340, style }: { kind?: FieldKind
   }, [focused, player])
   return (
     <View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, height, overflow: 'hidden', opacity: kind === 'glow' ? 0.8 : 1, backgroundColor: t.bg }, style]}>
-      <VideoView player={player} nativeControls={false} contentFit="cover" allowsPictureInPicture={false} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 0 }} />
+      {/* textureView: Android's default SurfaceView draws outside the view tree, so the gradient
+          below never covered it (hard edge) and it left a black hole after screen transitions */}
+      <VideoView
+        player={player}
+        nativeControls={false}
+        contentFit="cover"
+        allowsPictureInPicture={false}
+        surfaceType="textureView"
+        style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 0 }}
+      />
       {/* melt into the ground */}
       <LinearGradient colors={[`${t.bg}00`, `${t.bg}99`, t.bg]} locations={[0, 0.5, 1]} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: height * 0.7, zIndex: 1 }} />
     </View>

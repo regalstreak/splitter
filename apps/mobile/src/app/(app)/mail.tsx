@@ -1,27 +1,14 @@
-import { Ionicons } from '@expo/vector-icons'
-import * as Clipboard from 'expo-clipboard'
-import { gmailBankQuery } from '@splitter/core'
 import { useCallback, useEffect, useState } from 'react'
-import { ActivityIndicator, Alert, Linking, View } from 'react-native'
+import { ActivityIndicator, Alert, View } from 'react-native'
 
 import { pullInbox } from '../../lib/actions.ts'
 import { api, type MailStatus } from '../../lib/api.ts'
 import { connectGmail as connectGmailFlow } from '../../lib/auth.ts'
 import { relative } from '../../lib/dates.ts'
-import { radius, useTheme } from '../../theme/index.tsx'
+import { useTheme } from '../../theme/index.tsx'
 import { Header, Screen, toast } from '../../ui/layout.tsx'
-import { Badge, Button, Card, SectionHeader, Tap, Text, Tile } from '../../ui/primitives.tsx'
-
-const BANK_SEARCH = gmailBankQuery()
-
-const Step = ({ n, children }: { n: number; children: React.ReactNode }) => (
-  <View style={{ flexDirection: 'row', gap: 10 }}>
-    <Text variant="body" tone="secondary" style={{ width: 20, fontSize: 18 }}>
-      {n}
-    </Text>
-    <View style={{ flex: 1, gap: 10 }}>{children}</View>
-  </View>
-)
+import { ForwardSetup } from '../../features/forwardSetup.tsx'
+import { Badge, Button, Card, SectionHeader, Text, Tile } from '../../ui/primitives.tsx'
 
 export default function Mail() {
   const t = useTheme()
@@ -48,11 +35,6 @@ export default function Mail() {
     const id = setInterval(() => (Date.now() - started > 15 * 60e3 ? clearInterval(id) : load()), 6000)
     return () => clearInterval(id)
   }, [waiting, load])
-
-  const copy = async (text: string, what: string) => {
-    await Clipboard.setStringAsync(text)
-    toast(`${what} copied`)
-  }
 
   const connectGmail = async () => {
     try {
@@ -146,98 +128,8 @@ export default function Mail() {
 
       {status ? (
         <>
-          <SectionHeader title="Your Splitter address" />
-          <Card style={{ gap: 12 }}>
-            <Tap
-              onPress={() => copy(status.forwarding.address, 'Address')}
-              accessibilityLabel="Copy forwarding address"
-              style={{
-                padding: 14,
-                borderRadius: radius.md,
-                backgroundColor: t.surface2,
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 10,
-              }}
-            >
-              <Ionicons name="at" size={18} color={t.textSecondary} />
-              <Text variant="label" style={{ flex: 1, fontVariant: ['tabular-nums'] }} selectable>
-                {status.forwarding.address}
-              </Text>
-              <Ionicons name="copy-outline" size={18} color={t.textSecondary} />
-            </Tap>
-            <Text variant="caption" tone="secondary">
-              Forward bank and card alerts here and they show up as transactions within seconds. Only alerts from known banks are read; anything else is
-              ignored.
-            </Text>
-          </Card>
-
-          <SectionHeader title="Set it up in Gmail" />
-          <Card style={{ gap: 18 }}>
-            <Text variant="caption" tone="secondary">
-              Takes about two minutes on a computer (the Gmail app can’t create filters).
-            </Text>
-            <Step n={1}>
-              <Text variant="body">
-                In Gmail, open Settings → See all settings → Forwarding and POP/IMAP → Add a forwarding address, and paste your Splitter address.
-              </Text>
-            </Step>
-            <Step n={2}>
-              <Text variant="body">Gmail sends a confirmation to Splitter. It appears here by itself.</Text>
-              {status.forwarding.confirmation ? (
-                <View
-                  style={{
-                    padding: 12,
-                    borderRadius: radius.md,
-                    backgroundColor: t.accentSoft,
-                    gap: 8,
-                  }}
-                >
-                  <Text variant="caption" tone="accent">
-                    Confirmation received {relative(status.forwarding.confirmation.received_at)}
-                  </Text>
-                  <Text variant="heading" selectable>
-                    {status.forwarding.confirmation.code}
-                  </Text>
-                  {status.forwarding.confirmation.link ? (
-                    <Button title="Confirm in Gmail" icon="checkmark-circle" size="md" onPress={() => Linking.openURL(status.forwarding.confirmation!.link!)} />
-                  ) : (
-                    <Text variant="caption" tone="secondary">
-                      Type this code into Gmail’s forwarding settings.
-                    </Text>
-                  )}
-                </View>
-              ) : (
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <ActivityIndicator size="small" color={t.textTertiary} />
-                  <Text variant="caption" tone="secondary">
-                    Waiting for Gmail…
-                  </Text>
-                </View>
-              )}
-            </Step>
-            <Step n={3}>
-              <Text variant="body">
-                Copy the bank search, paste it into Gmail’s search bar, then open search options → Create filter → tick “Forward it to” your Splitter address →
-                Create filter.
-              </Text>
-              <Button title="Copy bank search" icon="search" size="md" variant="secondary" onPress={() => copy(BANK_SEARCH, 'Bank search')} />
-            </Step>
-            <View
-              style={{
-                padding: 12,
-                borderRadius: radius.md,
-                backgroundColor: t.surface2,
-                flexDirection: 'row',
-                gap: 10,
-              }}
-            >
-              <Ionicons name="shield-checkmark-outline" size={18} color={t.textSecondary} />
-              <Text variant="caption" tone="secondary" style={{ flex: 1 }}>
-                Leave Gmail’s forwarding setting on “Disable forwarding”. The filter forwards only bank alerts; Splitter never sees the rest of your inbox.
-              </Text>
-            </View>
-          </Card>
+          <SectionHeader title="Forward from Gmail" />
+          <ForwardSetup status={status} email={status.email} />
 
           <SectionHeader title="Outlook, Yahoo and others" />
           <Card>

@@ -25,6 +25,8 @@ export const APP_SCHEME = 'splitter'
  * this connection). Dev builds may use http on the LAN / emulator.
  */
 const localhost = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(API_URL) && Platform.OS === 'web'
-if (!__DEV__ && !API_URL.startsWith('https://') && !localhost) {
+// EXPO_PUBLIC_INSECURE_API=1: local release builds against a dev server (never set in eas.json)
+const insecureOk = process.env.EXPO_PUBLIC_INSECURE_API === '1'
+if (!__DEV__ && !API_URL.startsWith('https://') && !localhost && !insecureOk) {
   throw new Error(`Refusing to start: release builds need an https API (got ${API_URL}). Set EXPO_PUBLIC_API_URL.`)
 }
