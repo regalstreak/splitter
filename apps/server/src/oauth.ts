@@ -13,7 +13,7 @@
  *
  * Grants are listed and revoked from the app (GET/DELETE /connections).
  */
-import { AuthorizationError, CimdFetchError, OAuthProvider, type ConsentDescription } from '@cloudflare/workers-oauth-provider'
+import { AuthorizationError, CimdFetchError, getOAuthApi, OAuthProvider, type ConsentDescription, type OAuthProviderOptions } from '@cloudflare/workers-oauth-provider'
 
 import type { Env } from './env.ts'
 import { mcpHandler } from './mcp.ts'
@@ -24,9 +24,7 @@ export const SCOPE_WRITE = 'splitter:write'
 
 let provider: OAuthProvider<Env> | null = null
 
-/** Built once per isolate: the resource URL comes from PUBLIC_URL. */
-export const oauthProvider = (env: Env, defaultHandler: ExportedHandler<Env>) =>
-  (provider ??= new OAuthProvider<Env>({
+const options = (env: Env, defaultHandler: ExportedHandler<Env>): OAuthProviderOptions<Env> => ({
     apiRoute: '/mcp',
     apiHandler: mcpHandler as never,
     defaultHandler,
@@ -40,7 +38,13 @@ export const oauthProvider = (env: Env, defaultHandler: ExportedHandler<Env>) =>
     clientIdMetadataDocumentEnabled: true,
     accessTokenTTL: 3600,
     refreshTokenTTL: 90 * 86400,
-  }))
+})
+
+/** Built once per isolate: the resource URL comes from PUBLIC_URL. */
+export const oauthProvider = (env: Env, defaultHandler: ExportedHandler<Env>) => (provider ??= new OAuthProvider<Env>(options(env, defaultHandler)))
+
+/** Cron: drop expired grants, tokens and abandoned registrations from OAUTH_KV. */
+export const purgeOAuth = (env: Env) => getOAuthApi(options(env, { fetch: () => new Response(null, { status: 404 }) }), env).purgeExpiredData()
 
 const consentKey = async (handle: string) => `splitter:consent:${await sha256Hex(handle)}`
 

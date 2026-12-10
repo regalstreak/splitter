@@ -5,6 +5,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'rea
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import { AgreeLine } from '../features/legal.tsx'
 import { api, type AuthMethods, type SignInResult } from '../lib/api.ts'
 import { appleAvailable, completeSignIn, devSignIn, sendEmailCode, signInWithApple, signInWithGoogle, verifyEmailCode } from '../lib/auth.ts'
 import { useTheme } from '../theme/index.tsx'
@@ -244,9 +245,7 @@ export default function Onboarding() {
             onPress={() => run('dev', async () => signedIn(await devSignIn('Tester')))}
           />
         ) : null}
-        <Text variant="caption" tone="tertiary" style={{ marginTop: 8 }}>
-          By continuing you agree to the Terms and Privacy Policy. Bank emails are read only to find transactions.
-        </Text>
+        <AgreeLine style={{ marginTop: 8 }} />
       </Shell>
     )
   }

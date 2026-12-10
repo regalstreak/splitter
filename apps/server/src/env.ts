@@ -40,6 +40,15 @@ export type Env = {
    * Production web is served by this Worker (same origin), so leave it unset there.
    */
   WEB_ORIGINS?: string
+  /** "email:123456": a fixed sign-in for App Store / Play reviewers. Secret; unset = off. */
+  REVIEW_LOGIN?: string
+  /** Shown on the privacy / terms pages and in support links, e.g. "Splitter (Neil …)". */
+  LEGAL_ENTITY?: string
+  SUPPORT_EMAIL?: string
+  /** For iOS universal links (apple-app-site-association): Apple Developer Team ID. */
+  APPLE_TEAM_ID?: string
+  /** For Android app links (assetlinks.json): signing cert SHA-256 fingerprints, comma-separated. */
+  ANDROID_CERT_SHA256?: string
   /** The web app (Expo web export). Bound in wrangler.jsonc → "assets". */
   ASSETS?: Fetcher
 }

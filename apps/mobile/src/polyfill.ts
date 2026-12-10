@@ -49,6 +49,9 @@ if (!AP.findLastIndex)
 // react-native-web's Alert.alert is a no-op, which would silently swallow every confirmation
 // ("Delete this expense?"). On web, use the browser's own dialogs: OK runs the non-cancel action.
 if (Platform.OS === 'web') {
+  // Ask the browser to keep the offline database (Safari otherwise clears data for sites you
+  // haven't used in a while). Granted silently for installed / frequently used sites.
+  ;(globalThis.navigator as Navigator | undefined)?.storage?.persist?.().catch(() => {})
   // A <video> that unmounts while starting rejects play() with AbortError; nothing to handle.
   globalThis.addEventListener?.('unhandledrejection', (e: PromiseRejectionEvent) => {
     if ((e.reason as { name?: string } | undefined)?.name === 'AbortError') e.preventDefault()

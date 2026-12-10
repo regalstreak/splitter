@@ -22,6 +22,7 @@ import { Header, Screen, toast } from '../../ui/layout.tsx'
 import { seedBusyGroup, seedTransactions } from '../../lib/stress.ts'
 import { rise } from '../../ui/motion.ts'
 import { AssistantsSection } from '../../features/assistants.tsx'
+import { LegalFooter } from '../../features/legal.tsx'
 import { Avatar, Button, Divider, Input, Row, SectionHeader, Segmented, Text, Tile, Toggle } from '../../ui/primitives.tsx'
 
 const SAMPLES = [
@@ -312,6 +313,7 @@ export default function Me() {
           }
         />
       </View>
+      <LegalFooter />
     </Screen>
   )
 }

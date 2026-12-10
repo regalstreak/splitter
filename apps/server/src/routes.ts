@@ -54,6 +54,7 @@ import { isDev, type Env } from './env.ts'
 import { backfill, decodeIdToken, exchangeCode, getProfile, GMAIL_SCOPE, googleConfigured, revokeMailConnection, startWatch, syncHistory } from './gmail.ts'
 import { verifyPubSubRequest } from './inbound-auth.ts'
 import { consentInfo, decideConsent, listConnections, revokeAllConnections, startAuthorize } from './oauth.ts'
+import { registerPages } from './pages.ts'
 import { storeClient } from './store-client.ts'
 import { ingestEmail, notifyTxn, type InboxTxn } from './ingest.ts'
 import { decrypt, encrypt, randomToken, verifyPkce } from './security.ts'
@@ -88,6 +89,8 @@ app.onError((err, c) => {
   console.error('unhandled', ref, err)
   return c.json({ error: `Something went wrong (ref ${ref})` }, 500)
 })
+
+registerPages(app)
 
 app.notFound((c) => c.json({ error: 'Not found' }, 404))
 
@@ -443,16 +446,6 @@ app.delete('/groups/:id/membership', auth, async (c) => {
 })
 
 // Invite landing page for people opening the link in a browser.
-app.get('/j/:code', (c) => {
-  const code = c.req.param('code')!.replace(/[^A-Za-z0-9]/g, '').slice(0, 16)
-  const deep = `${c.env.APP_SCHEME}://join/${code}`
-  return c.html(`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Join on Splitter</title>
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#1C1C1C;color:#fff;font:16px -apple-system,system-ui,sans-serif}
-.card{max-width:360px;padding:32px;text-align:center}a{display:inline-block;margin-top:24px;padding:14px 28px;border-radius:999px;background:#C9F56C;color:#1C1C1C;font-weight:700;text-decoration:none}
-code{font-size:28px;letter-spacing:4px;color:#C9F56C}</style></head><body><div class="card"><h1>You're invited</h1>
-<p>Open Splitter to join the group. Invite code:</p><code>${code}</code><br/><a href="${deep}">Open in Splitter</a></div>
-<script>setTimeout(function(){location.href=${JSON.stringify(deep)}},300)</script></body></html>`)
-})
 
 // ---- inbox (parsed transactions waiting to be pulled into the user's LiveStore) --------------
 

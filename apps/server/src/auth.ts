@@ -161,9 +161,19 @@ const sendEmail = async (env: Env, to: string, subject: string, text: string, ht
 export const emailConfigured = (env: Env) => Boolean(env.RESEND_API_KEY && env.EMAIL_FROM) || isDev(env)
 
 /** Send a 6-digit code. Rate limited per address and per IP. Never reveals whether an account exists. */
+/**
+ * App Store / Play review account: `REVIEW_LOGIN` secret = "reviewer@yourdomain.com:123456".
+ * That one address signs in with that fixed code and never gets an email. Unset = off.
+ */
+const reviewLogin = (env: Env) => {
+  const [email, code] = (env.REVIEW_LOGIN ?? '').split(':')
+  return email && code && /^\d{6}$/.test(code) ? { email: normalizeEmail(email), code } : null
+}
+
 export const startEmailOtp = async (env: Env, rawEmail: string, ip: string): Promise<{ devCode?: string }> => {
   const email = normalizeEmail(rawEmail ?? '')
   if (!EMAIL_RE.test(email)) throw new AuthError('Enter a valid email address.')
+  if (reviewLogin(env)?.email === email) return {}
   await enforceRateLimit(env, `otp-ip:${ip}`, 20, 3600e3)
   await enforceRateLimit(env, `otp-email:${email}`, 5, 3600e3)
   const prev = await env.DB.prepare('SELECT sent_at FROM email_otps WHERE email = ?').bind(email).first<{ sent_at: number }>()
@@ -192,6 +202,12 @@ export const verifyEmailOtp = async (env: Env, rawEmail: string, rawCode: string
   const email = normalizeEmail(rawEmail ?? '')
   const code = (rawCode ?? '').replace(/\D/g, '')
   await enforceRateLimit(env, `otp-verify-ip:${ip}`, 50, 3600e3)
+  const review = reviewLogin(env)
+  if (review?.email === email) {
+    await enforceRateLimit(env, `otp-review:${email}`, 20, 3600e3)
+    if (!safeEqual(code, review.code)) throw new AuthError('That code is wrong or has expired.', 401)
+    return { provider: 'email', subject: email, email }
+  }
   const row = await env.DB.prepare('SELECT code_hash, expires_at, attempts FROM email_otps WHERE email = ?').bind(email).first<{ code_hash: string; expires_at: number; attempts: number }>()
   const invalid = new AuthError('That code is wrong or has expired.', 401)
   if (!row || row.expires_at < Date.now()) throw invalid

@@ -11,10 +11,22 @@ const production = process.env.APP_VARIANT === 'production'
  * simulator builds can opt out with NO_APPLE_SIGNIN=1; the app then hides the Apple button.
  */
 const appleSignIn = production || process.env.NO_APPLE_SIGNIN !== '1'
+/**
+ * The production domain (e.g. splitter.app). Makes https://<domain>/j/<code> invite links open the
+ * app (iOS universal links, Android app links); the server publishes the matching
+ * apple-app-site-association / assetlinks.json once APPLE_TEAM_ID / ANDROID_CERT_SHA256 are set.
+ */
+const domain = process.env.APP_DOMAIN
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...(config as ExpoConfig),
-  ios: { ...config.ios, usesAppleSignIn: appleSignIn },
+  ios: { ...config.ios, usesAppleSignIn: appleSignIn, ...(domain ? { associatedDomains: [`applinks:${domain}`] } : {}) },
+  android: {
+    ...config.android,
+    ...(domain
+      ? { intentFilters: [{ action: 'VIEW', autoVerify: true, data: [{ scheme: 'https', host: domain, pathPrefix: '/j/' }], category: ['BROWSABLE', 'DEFAULT'] }] }
+      : {}),
+  },
   plugins: [
     ...(config.plugins ?? []),
     ['expo-build-properties', { android: { usesCleartextTraffic: !production } }],

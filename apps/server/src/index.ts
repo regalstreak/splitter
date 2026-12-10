@@ -9,7 +9,7 @@ import { configProblems, type Env } from './env.ts'
 import { isAuthenticFrom, trustedAuthResults } from './inbound-auth.ts'
 import { accessTokenFor, startWatch, syncHistory } from './gmail.ts'
 import { ingestEmail } from './ingest.ts'
-import { oauthProvider } from './oauth.ts'
+import { oauthProvider, purgeOAuth } from './oauth.ts'
 import { app as api } from './routes.ts'
 import { handleSync } from './sync.ts'
 import { serveWeb, wantsWeb } from './web.ts'
@@ -42,6 +42,7 @@ export default {
   /** Cron: renew Gmail watches before they expire (7 days) and poll as a safety net. */
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(cleanupAuth(env).catch((e) => console.error('auth cleanup failed', e)))
+    ctx.waitUntil(purgeOAuth(env).catch((e) => console.error('oauth purge failed', e)))
     const conns = await listActiveMailConnections(env)
     for (const conn of conns) {
       ctx.waitUntil(

@@ -10,7 +10,7 @@ import type { Env } from './env.ts'
 const STATIC_PREFIXES = ['/_expo/', '/assets/', '/livestore/', '/favicon.ico', '/manifest.json', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png']
 
 /** Server pages a browser navigates to (OAuth hops, invite landing): never the web app. */
-const SERVER_PAGES = ['/auth/google/', '/oauth/authorize', '/j/', '/.well-known/']
+const SERVER_PAGES = ['/auth/google/', '/oauth/authorize', '/j/', '/.well-known/', '/privacy', '/terms', '/delete-account']
 
 export const wantsWeb = (request: Request, env: Env) => {
   if (!env.ASSETS || request.method !== 'GET') return false

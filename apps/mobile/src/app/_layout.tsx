@@ -13,7 +13,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 
 import { completePendingWipes } from '../lib/auth.ts'
-import { PENDING_CONNECT } from '../lib/connect.ts'
+import { PENDING_CONNECT, takePendingPath } from '../lib/connect.ts'
 import { useSession } from '../lib/session.ts'
 import { useRegistry } from '../lib/stores.ts'
 import { ThemeProvider, useTheme } from '../theme/index.tsx'
@@ -53,9 +53,15 @@ const Root = () => {
     if (ready) SplashScreen.hideAsync().catch(() => {})
   }, [ready])
 
-  // web: an assistant asked to connect while signed out; once signed in, go back and finish
+  // once signed in, finish what a link started: an invite, or (web) an assistant asking to connect
   useEffect(() => {
-    if (!ready || !session || Platform.OS !== 'web' || typeof sessionStorage === 'undefined') return
+    if (!ready || !session) return
+    const pending = takePendingPath()
+    if (pending) {
+      setTimeout(() => router.replace(pending as never), 0)
+      return
+    }
+    if (Platform.OS !== 'web' || typeof sessionStorage === 'undefined') return
     if (sessionStorage.getItem(PENDING_CONNECT) && !window.location.pathname.startsWith('/connect')) setTimeout(() => router.replace('/connect'), 0)
   }, [ready, session])
 
@@ -80,6 +86,8 @@ const Root = () => {
           <Stack.Screen name="auth" />
           <Stack.Screen name="oauth/done" />
           <Stack.Screen name="connect" options={{ animation: 'fade' }} />
+          <Stack.Screen name="invite/[code]" />
+          <Stack.Screen name="j/[code]" />
         </Stack>
       </StoreRegistryProvider>
       <ToastHost />

@@ -9,7 +9,8 @@
     "db:migrate:local": "wrangler d1 migrations apply splitter --local",
     "db:migrate:remote": "wrangler d1 migrations apply splitter --remote",
     "typecheck": "tsc -p . --noEmit",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "setup:cloudflare": "node scripts/setup-cloudflare.mjs"
   },
   "dependencies": {
     "@cloudflare/workers-oauth-provider": "^1.4.2",
