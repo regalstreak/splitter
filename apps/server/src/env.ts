@@ -1,6 +1,12 @@
 export type Env = {
   DB: D1Database
   SYNC_BACKEND_DO: DurableObjectNamespace
+  /** Server-side LiveStore clients (MCP), one per user and store. */
+  STORE_CLIENT_DO: DurableObjectNamespace
+  /** OAuth 2.1 state for MCP clients (grants, tokens, registered clients). */
+  OAUTH_KV: KVNamespace
+  /** Injected by @cloudflare/workers-oauth-provider. */
+  OAUTH_PROVIDER: import('@cloudflare/workers-oauth-provider').OAuthHelpers
   AI?: { run: (model: string, input: unknown) => Promise<unknown> }
 
   APP_SCHEME: string

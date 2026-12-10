@@ -9,11 +9,24 @@ import { configProblems, type Env } from './env.ts'
 import { isAuthenticFrom, trustedAuthResults } from './inbound-auth.ts'
 import { accessTokenFor, startWatch, syncHistory } from './gmail.ts'
 import { ingestEmail } from './ingest.ts'
-import { app } from './routes.ts'
+import { oauthProvider } from './oauth.ts'
+import { app as api } from './routes.ts'
 import { handleSync } from './sync.ts'
 import { serveWeb, wantsWeb } from './web.ts'
 
 export { SyncBackendDO } from './sync.ts'
+export { StoreClientDO } from './store-client.ts'
+
+/** Everything that isn't the OAuth protocol or /mcp: web app, sync, API. */
+const app: ExportedHandler<Env> = {
+  async fetch(request, env, ctx) {
+    if (wantsWeb(request, env)) return serveWeb(request, env)
+    if (request.headers.get('content-length') && Number(request.headers.get('content-length')) > 1_000_000) return new Response('Payload too large', { status: 413 })
+    const sync = matchSyncRequest(request as unknown as CfTypes.Request)
+    if (sync) return handleSync(request, env, ctx, sync)
+    return api.fetch(request, env, ctx)
+  },
+}
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext) {
@@ -22,11 +35,8 @@ export default {
       console.error('server misconfigured', problems)
       return new Response('Service unavailable', { status: 503 })
     }
-    if (wantsWeb(request, env)) return serveWeb(request, env)
-    if (request.headers.get('content-length') && Number(request.headers.get('content-length')) > 1_000_000) return new Response('Payload too large', { status: 413 })
-    const sync = matchSyncRequest(request as unknown as CfTypes.Request)
-    if (sync) return handleSync(request, env, ctx, sync)
-    return app.fetch(request, env, ctx)
+    // OAuth (discovery, register, token) and /mcp first; the rest falls through to `app`
+    return oauthProvider(env, app).fetch(request, env, ctx)
   },
 
   /** Cron: renew Gmail watches before they expire (7 days) and poll as a safety net. */

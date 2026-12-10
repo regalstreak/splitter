@@ -6,6 +6,7 @@ import { authenticate, rateLimit } from './auth.ts'
 import { applyOps, authorizeGroupPush, ForbiddenEvent, loadGroupState } from './authz.ts'
 import { ensureGroupAccess, isGroupMember } from './db.ts'
 import type { Env } from './env.ts'
+import { verifyInternalSyncToken } from './security.ts'
 
 /** Header the Worker sets after authenticating the session; the DO is only reachable through the Worker. */
 const USER_HEADER = 'x-splitter-user'
@@ -15,8 +16,13 @@ let doEnv: Env | null = null
 /** Live DO states by id, so a callback can close sockets of a user who lost access. */
 const liveStates = new Map<string, DurableObjectState>()
 
-/** LiveStore forwards headers as a ReadonlyMap (lower-cased names). */
-const userOf = (headers: ReadonlyMap<string, string> | undefined) => headers?.get(USER_HEADER) ?? null
+/**
+ * Who is acting. Sockets and HTTP from apps: the header the Worker set after checking the session.
+ * No headers means Durable Object RPC, which only `rpcAs` below lets through, after verifying a
+ * signed server token and the user's access; those callers validate their own events first.
+ */
+const INTERNAL = Symbol('internal')
+const actingUser = (headers: ReadonlyMap<string, string> | undefined): string | typeof INTERNAL | null => (headers ? (headers.get(USER_HEADER) ?? null) : INTERNAL)
 
 /** Close every WebSocket on this DO that belongs to `userId`. */
 const kickSockets = (state: DurableObjectState, userId: string) => {
@@ -35,8 +41,10 @@ const kickSockets = (state: DurableObjectState, userId: string) => {
 const Base = makeDurableObject({
   forwardHeaders: [USER_HEADER],
   onPush: async (message: SyncMessage.PushRequest, { storeId, headers }) => {
-    const userId = userOf(headers)
+    const userId = actingUser(headers)
     if (!userId) throw new Error('Unauthenticated push')
+    // server-side client (MCP): access checked in rpcAs, events checked + recorded by the caller
+    if (userId === INTERNAL) return
     const parsed = parseStoreId(storeId)
     if (!parsed) throw new Error('Unknown store')
     if (parsed.kind === 'user') {
@@ -62,9 +70,10 @@ const Base = makeDurableObject({
     }
   },
   onPull: async (_message, { storeId, headers }) => {
-    const userId = userOf(headers)
+    const userId = actingUser(headers)
     const parsed = parseStoreId(storeId)
     if (!userId || !parsed) throw new Error('Unauthenticated pull')
+    if (userId === INTERNAL) return
     if (parsed.kind === 'user' && parsed.id !== userId) throw new Error('Not your store')
     if (parsed.kind === 'group' && doEnv && !(await isGroupMember(doEnv, parsed.id, userId))) throw new Error('Not a member of this group')
   },
@@ -75,6 +84,26 @@ export class SyncBackendDO extends Base {
     super(state as never, env as never)
     doEnv = env
     liveStates.set(state.id.toString(), state)
+  }
+
+  /** Plain DO-RPC sync is closed: server-side clients must say who they act for (`rpcAs`). */
+  override async rpc(_payload: Uint8Array): Promise<never> {
+    throw new Error('Use rpcAs')
+  }
+
+  /**
+   * DO-RPC sync for a server-side LiveStore client acting for one user (store-client.ts). The token
+   * is an HMAC over (user, store) that only this Worker can mint; access is re-checked every call.
+   */
+  async rpcAs(token: string, storeId: string, payload: Uint8Array) {
+    const env = doEnv
+    const ctx = (this as unknown as { ctx: DurableObjectState }).ctx
+    if (!env) throw new Error('Sync backend not initialised')
+    const userId = await verifyInternalSyncToken(env, token, storeId)
+    const store = parseStoreId(storeId)
+    if (!userId || !store || !ctx.id.equals(env.SYNC_BACKEND_DO.idFromName(storeId))) throw new Error('Forbidden')
+    if (store.kind === 'user' ? store.id !== userId : !(await isGroupMember(env, store.id, userId))) throw new Error('Forbidden')
+    return (Base.prototype as unknown as { rpc: (p: Uint8Array) => Promise<unknown> }).rpc.call(this, payload)
   }
 
   /** RPC: drop live connections of a user who left / was removed / deleted their account. */
@@ -90,7 +119,7 @@ export class SyncBackendDO extends Base {
   }
 }
 
-type SyncStub = DurableObjectStub & { kickUser(userId: string): Promise<void>; wipe(): Promise<void> }
+type SyncStub = DurableObjectStub & { kickUser(userId: string): Promise<void>; wipe(): Promise<void>; rpcAs(token: string, storeId: string, payload: Uint8Array): Promise<unknown> }
 export const syncStub = (env: Env, storeId: string) => env.SYNC_BACKEND_DO.get(env.SYNC_BACKEND_DO.idFromName(storeId)) as SyncStub
 
 /**

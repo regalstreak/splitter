@@ -78,3 +78,18 @@ export const decrypt = async (env: Env, value: string) => {
   const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(iv) }, await encKey(env), unb64(ct))
   return new TextDecoder().decode(pt)
 }
+
+/**
+ * Sync payload for server-side LiveStore clients (the MCP store-client Durable Object). Those
+ * reach the sync backend over Durable Object RPC, which carries no headers, so the acting user
+ * travels in the payload, signed and bound to one store. Only code holding AUTH_SECRET can mint it.
+ */
+const INTERNAL_PREFIX = 'int1.'
+export const internalSyncToken = async (env: Env, userId: string, storeId: string) => `${INTERNAL_PREFIX}${userId}.${await hmacHex(env, `livestore-internal|${userId}|${storeId}`)}`
+
+export const verifyInternalSyncToken = async (env: Env, token: unknown, storeId: string): Promise<string | null> => {
+  if (typeof token !== 'string' || !token.startsWith(INTERNAL_PREFIX)) return null
+  const [userId, mac] = token.slice(INTERNAL_PREFIX.length).split('.')
+  if (!userId || !mac) return null
+  return safeEqual(mac, await hmacHex(env, `livestore-internal|${userId}|${storeId}`)) ? userId : null
+}

@@ -92,6 +92,13 @@ export const api = {
   /** Local development servers only. */
   devSignup: (body: { name: string }) => post<SignInResult>('/auth/signup', body, false),
 
+  // AI assistants (MCP): consent screen + connected apps
+  consentInfo: (handle: string) =>
+    request<{ clientName: string; clientDomain?: string; clientUri?: string; redirectHost: string; redirectIsLoopback: boolean; scope: string[] }>(`/oauth/consent?handle=${encodeURIComponent(handle)}`),
+  consent: (handle: string, approve: boolean, allowChanges: boolean) => post<{ redirectTo: string }>('/oauth/consent', { handle, approve, allowChanges }),
+  connections: () => request<{ mcpUrl: string; connections: { id: string; name: string; domain: string | null; canChange: boolean; connectedAt: number | null }[] }>('/connections'),
+  revokeConnection: (id: string) => request(`/connections/${id}`, { method: 'DELETE' }),
+
   // sessions + account
   sessions: () => request<{ sessions: SessionRow[] }>('/auth/sessions'),
   revokeSession: (id: string) => request(`/auth/sessions/${id}`, { method: 'DELETE' }),

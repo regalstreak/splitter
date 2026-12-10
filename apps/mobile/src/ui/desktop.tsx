@@ -79,8 +79,6 @@ const useDesktopChrome = (enabled: boolean) => {
       ::-webkit-scrollbar-thumb { background: ${thumb}; border-radius: 8px; border: 3px solid transparent; background-clip: content-box; }
       ::-webkit-scrollbar-thumb:hover { background: ${thumbHover}; border: 3px solid transparent; background-clip: content-box; }
       input, textarea { outline: none; }
-      /* expo-video on web leaves the <video> at its intrinsic size; the flow band must fill */
-      video { width: 100% !important; height: 100% !important; object-fit: cover !important; }
     `
   }, [enabled, t.accent, t.scheme])
 }

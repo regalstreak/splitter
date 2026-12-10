@@ -72,6 +72,39 @@ Face ID lock, and opening UPI apps from a desktop browser.
 Download size (brotli): app 1.2 MB, LiveStore workers 0.7 MB, SQLite wasm 0.25 MB, plus the
 1.4–1.7 MB art video. Hashed files are cached immutably.
 
+## AI assistants (MCP)
+
+Anyone can connect their own assistant (Claude, ChatGPT, Cursor, any MCP client) to their own
+account: add `https://<your domain>/mcp` as a custom connector, sign in when it asks, and approve.
+The address is shown in the app under You → AI assistants, which also lists connections with
+Disconnect.
+
+Tools: `get_overview`, `list_groups`, `get_group`, `list_group_expenses`, `list_transactions`,
+`spending_summary` (read), and `add_expense`, `split_transaction`, `record_payment`,
+`delete_expense`, `set_transaction_category`, `add_spend` (write; hidden if the user unticks
+"Make changes for you" on the consent screen).
+
+How it works:
+
+- **OAuth 2.1** via `@cloudflare/workers-oauth-provider` (`apps/server/src/oauth.ts`): discovery,
+  dynamic client registration and Client ID Metadata Documents, PKCE, refresh tokens, revocation;
+  state in the `OAUTH_KV` namespace, tokens stored hashed. `/oauth/authorize` starts a consent
+  bound to the browser by a `__Host-` cookie and sends it to the web app's `/connect` screen, where
+  the user is signed in with their normal session; signed-out users sign in first and come back.
+- **Data** (`apps/server/src/store-client.ts`): the `StoreClientDO` Durable Object runs a real
+  LiveStore client per (user, store). It pulls the store, answers queries and commits events like
+  a phone would, so changes reach every member's devices. It reaches the sync backend through
+  `SyncBackendDO.rpcAs`, which verifies an HMAC naming the user and re-checks access on every call;
+  group events are checked with the same rules as phone pushes (`authz.ts`) before they are
+  committed. Plain DO-RPC sync is closed.
+- **Server** (`apps/server/src/mcp.ts`): stateless Streamable HTTP at `/mcp`, a fresh MCP server per
+  request, 600 tool calls per user per hour. Days and months are India time.
+- Deleting an account revokes every connection and erases the server-side copies.
+
+```bash
+node --experimental-strip-types apps/server/test/mcp-e2e.ts   # against `pnpm dev:server`
+```
+
 ## Performance
 
 Long lists are virtualised (FlashList), with no paging buttons: Home, the group page and search recycle rows, so

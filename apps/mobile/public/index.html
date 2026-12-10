@@ -18,6 +18,8 @@
       html, body { height: 100%; background: #000; }
       body { overflow: hidden; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
       #root { display: flex; height: 100%; flex: 1; }
+      /* expo-video leaves <video> at its intrinsic size on web; the art must fill its band */
+      video { width: 100% !important; height: 100% !important; object-fit: cover !important; }
     </style>
   </head>
   <body>

@@ -4,11 +4,27 @@
   "main": "src/index.ts",
   // Keep below 2026-10-01: newer dates change Durable Object eviction (pending I/O keeps DOs awake).
   "compatibility_date": "2026-09-15",
-  "compatibility_flags": ["nodejs_compat", "enable_request_signal"],
+  // global_fetch_strictly_public: required to fetch MCP clients' Client ID Metadata Documents safely
+  "compatibility_flags": ["nodejs_compat", "enable_request_signal", "global_fetch_strictly_public"],
   "durable_objects": {
-    "bindings": [{ "name": "SYNC_BACKEND_DO", "class_name": "SyncBackendDO" }]
+    "bindings": [
+      { "name": "SYNC_BACKEND_DO", "class_name": "SyncBackendDO" },
+      // server-side LiveStore clients for the MCP endpoint, one per user and store
+      { "name": "STORE_CLIENT_DO", "class_name": "StoreClientDO" }
+    ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SyncBackendDO"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["SyncBackendDO"] },
+    { "tag": "v2", "new_sqlite_classes": ["StoreClientDO"] }
+  ],
+  // OAuth grants / tokens / registered clients for MCP (hashed and encrypted by the provider)
+  "kv_namespaces": [
+    {
+      "binding": "OAUTH_KV",
+      // replace with the id from `wrangler kv namespace create OAUTH_KV` before deploying
+      "id": "00000000000000000000000000000000"
+    }
+  ],
   // The web app (built by `pnpm build:web` into apps/mobile/dist). The Worker decides what is
   // web vs API (src/web.ts), so it runs first; unknown app routes fall back to index.html.
   "assets": {

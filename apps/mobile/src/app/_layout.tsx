@@ -4,7 +4,7 @@ import { DarkTheme, DefaultTheme, ThemeProvider as NavThemeProvider } from '@rea
 import { StoreRegistryProvider } from '@livestore/react'
 import { useFonts } from 'expo-font'
 import * as SplashScreen from 'expo-splash-screen'
-import { Stack } from 'expo-router'
+import { router, Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import * as SystemUI from 'expo-system-ui'
 import { useEffect, useMemo, type ReactNode } from 'react'
@@ -13,6 +13,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 
 import { completePendingWipes } from '../lib/auth.ts'
+import { PENDING_CONNECT } from '../lib/connect.ts'
 import { useSession } from '../lib/session.ts'
 import { useRegistry } from '../lib/stores.ts'
 import { ThemeProvider, useTheme } from '../theme/index.tsx'
@@ -52,6 +53,12 @@ const Root = () => {
     if (ready) SplashScreen.hideAsync().catch(() => {})
   }, [ready])
 
+  // web: an assistant asked to connect while signed out; once signed in, go back and finish
+  useEffect(() => {
+    if (!ready || !session || Platform.OS !== 'web' || typeof sessionStorage === 'undefined') return
+    if (sessionStorage.getItem(PENDING_CONNECT) && !window.location.pathname.startsWith('/connect')) setTimeout(() => router.replace('/connect'), 0)
+  }, [ready, session])
+
   const navTheme = useMemo(() => {
     const base = t.scheme === 'light' ? DefaultTheme : DarkTheme
     return { ...base, colors: { ...base.colors, background: t.bg, card: t.bg, text: t.text, border: t.border, primary: t.accent } }
@@ -72,6 +79,7 @@ const Root = () => {
           </Stack.Protected>
           <Stack.Screen name="auth" />
           <Stack.Screen name="oauth/done" />
+          <Stack.Screen name="connect" options={{ animation: 'fade' }} />
         </Stack>
       </StoreRegistryProvider>
       <ToastHost />
@@ -86,7 +94,9 @@ const Root = () => {
 const WebFrame = ({ children }: { children: ReactNode }) => {
   const t = useTheme()
   const desktop = useDesktop()
-  if (Platform.OS !== 'web' || desktop) return <>{children}</>
+  const signedIn = useSession((s) => Boolean(s.session))
+  // signed-out screens (welcome, sign-in) stay a phone-shaped column even on a desktop
+  if (Platform.OS !== 'web' || (desktop && signedIn)) return <>{children}</>
   return (
     <View style={{ flex: 1, backgroundColor: t.bg, alignItems: 'center' }}>
       <View style={{ flex: 1, width: '100%', maxWidth: 520, borderLeftWidth: 1, borderRightWidth: 1, borderColor: t.border, overflow: 'hidden' }}>{children}</View>

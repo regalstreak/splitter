@@ -21,6 +21,7 @@ import { useTheme } from '../../theme/index.tsx'
 import { Header, Screen, toast } from '../../ui/layout.tsx'
 import { seedBusyGroup, seedTransactions } from '../../lib/stress.ts'
 import { rise } from '../../ui/motion.ts'
+import { AssistantsSection } from '../../features/assistants.tsx'
 import { Avatar, Button, Divider, Input, Row, SectionHeader, Segmented, Text, Tile, Toggle } from '../../ui/primitives.tsx'
 
 const SAMPLES = [
@@ -229,6 +230,8 @@ export default function Me() {
           </View>
         </>
       ) : null}
+
+      <AssistantsSection />
 
       <SectionHeader title="Account" />
       {identities.length ? (

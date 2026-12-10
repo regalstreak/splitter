@@ -53,6 +53,8 @@ import {
 import { isDev, type Env } from './env.ts'
 import { backfill, decodeIdToken, exchangeCode, getProfile, GMAIL_SCOPE, googleConfigured, revokeMailConnection, startWatch, syncHistory } from './gmail.ts'
 import { verifyPubSubRequest } from './inbound-auth.ts'
+import { consentInfo, decideConsent, listConnections, revokeAllConnections, startAuthorize } from './oauth.ts'
+import { storeClient } from './store-client.ts'
 import { ingestEmail, notifyTxn, type InboxTxn } from './ingest.ts'
 import { decrypt, encrypt, randomToken, verifyPkce } from './security.ts'
 import { syncStub } from './sync.ts'
@@ -336,7 +338,46 @@ app.delete('/me', auth, async (c) => {
   await syncStub(c.env, userStoreId(userId))
     .wipe()
     .catch((e) => console.error('user store wipe failed', userId, e))
+  // connected assistants lose access, and the server-side copies they used are erased
+  await revokeAllConnections(c.env, userId).catch((e) => console.error('mcp revoke failed', userId, e))
+  await Promise.all(
+    [userStoreId(userId), ...groups.map((g) => `group-${g.id}`)].map((sid) =>
+      storeClient(c.env, userId, sid)
+        .wipe()
+        .catch(() => {}),
+    ),
+  )
   await deleteUserData(c.env, userId)
+  return c.json({ ok: true })
+})
+
+// ---- AI assistants (MCP over OAuth) --------------------------------------------------------------
+
+app.get('/oauth/authorize', (c) => startAuthorize(c.req.raw, c.env))
+
+app.get('/oauth/consent', auth, async (c) => {
+  const info = await consentInfo(c.env, c.req.query('handle') ?? '')
+  return info ? c.json(info) : c.json({ error: 'This request expired. Start connecting again from your assistant.' }, 404)
+})
+
+app.post('/oauth/consent', auth, async (c) => {
+  const b = await body<{ handle: string; approve: boolean; allowChanges: boolean }>(c)
+  const out = await decideConsent(c.req.raw, c.env, c.get('userId'), String(b.handle ?? ''), { approve: b.approve === true, allowChanges: b.allowChanges !== false })
+  if ('error' in out) return c.json({ error: out.error }, 400)
+  const res = c.json({ redirectTo: out.redirectTo })
+  out.headers.forEach((v, k) => {
+    if (k.toLowerCase() === 'set-cookie') res.headers.append(k, v)
+  })
+  return res
+})
+
+app.get('/connections', auth, async (c) => c.json({ mcpUrl: `${c.env.PUBLIC_URL}/mcp`, connections: await listConnections(c.env, c.get('userId')) }))
+
+app.delete('/connections/:id', auth, async (c) => {
+  const userId = c.get('userId')
+  const id = c.req.param('id') ?? ''
+  if (!(await listConnections(c.env, userId)).some((x) => x.id === id)) return c.json({ error: 'Not found' }, 404)
+  await c.env.OAUTH_PROVIDER.revokeGrant(id, userId)
   return c.json({ ok: true })
 })
 

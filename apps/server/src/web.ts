@@ -9,9 +9,13 @@ import type { Env } from './env.ts'
 
 const STATIC_PREFIXES = ['/_expo/', '/assets/', '/livestore/', '/favicon.ico', '/manifest.json', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png']
 
+/** Server pages a browser navigates to (OAuth hops, invite landing): never the web app. */
+const SERVER_PAGES = ['/auth/google/', '/oauth/authorize', '/j/', '/.well-known/']
+
 export const wantsWeb = (request: Request, env: Env) => {
   if (!env.ASSETS || request.method !== 'GET') return false
   const { pathname } = new URL(request.url)
+  if (SERVER_PAGES.some((p) => pathname.startsWith(p))) return false
   if (STATIC_PREFIXES.some((p) => pathname.startsWith(p))) return true
   // top-level navigations only: the app's own API calls are fetch() with Accept: application/json
   return request.headers.get('sec-fetch-mode') === 'navigate' || /\btext\/html\b/.test(request.headers.get('accept') ?? '')

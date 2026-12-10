@@ -434,10 +434,11 @@ export const Input = forwardRef<TextInput, TextInputProps & { label?: string; hi
   )
 })
 
-export const Toggle = ({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) => {
+export const Toggle = ({ value, onChange, testID }: { value: boolean; onChange: (v: boolean) => void; testID?: string }) => {
   const t = useTheme()
   return (
     <Switch
+      testID={testID}
       value={value}
       onValueChange={(v) => {
         Haptics.selectionAsync()
@@ -445,6 +446,8 @@ export const Toggle = ({ value, onChange }: { value: boolean; onChange: (v: bool
       }}
       trackColor={{ true: t.accent, false: t.surface3 }}
       thumbColor="#FFFFFF"
+      // react-native-web paints the "on" thumb with its own teal unless told otherwise
+      {...(Platform.OS === 'web' ? { activeThumbColor: '#FFFFFF' } : {})}
       ios_backgroundColor={t.surface3}
     />
   )
