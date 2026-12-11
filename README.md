@@ -45,7 +45,7 @@
 | **iPhone** | TestFlight coming soon. Until then, use the web app. |
 | **AI assistants** | Connect Claude, ChatGPT, Cursor or any MCP client to your account: add `https://api.gosplitter.com/mcp` as a custom connector, sign in and approve. It can read your groups and spends and add expenses for you. [More](#ai-assistants-mcp) |
 
-The apps update themselves over the air (EAS Update), so you only reinstall for native changes. Your version is under **Me → App**, with a button to check for updates; when a new APK is out, it shows there with a download link.
+The APK on the latest release is rebuilt on every change, so a fresh download is always current. Installed apps update themselves over the air (EAS Update); a native change gets a new version and release, which the app offers under Me → App. Your version and a check-for-updates button are under **Me → App**.
 
 ## What's new
 
