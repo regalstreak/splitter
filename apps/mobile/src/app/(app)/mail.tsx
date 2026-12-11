@@ -7,7 +7,7 @@ import { connectGmail as connectGmailFlow } from '../../lib/auth.ts'
 import { relative } from '../../lib/dates.ts'
 import { useTheme } from '../../theme/index.tsx'
 import { Header, Screen, toast } from '../../ui/layout.tsx'
-import { ForwardSetup } from '../../features/forwardSetup.tsx'
+import { ForwardReset, ForwardSetup } from '../../features/forwardSetup.tsx'
 import { Badge, Button, Card, SectionHeader, Text, Tile } from '../../ui/primitives.tsx'
 
 export default function Mail() {
@@ -27,14 +27,16 @@ export default function Mail() {
   }, [])
   useEffect(load, [load])
 
-  // Waiting for Gmail's confirmation mail: check every few seconds so the code appears on its own.
-  const waiting = Boolean(status && !status.forwarding.confirmation)
+  // Waiting for Gmail's confirmation mail, then for the first forwarded bank email: check every
+  // few seconds so the steps tick themselves off.
+  const f = status?.forwarding
+  const waiting = Boolean(f && (!f.confirmation || (f.seenAt ?? 0) <= (f.resetAt ?? 0)))
   useEffect(() => {
     if (!waiting) return
     const started = Date.now()
-    const id = setInterval(() => (Date.now() - started > 15 * 60e3 ? clearInterval(id) : load()), 6000)
+    const id = setInterval(() => (Date.now() - started > 15 * 60e3 ? clearInterval(id) : load()), f?.confirmation ? 15000 : 6000)
     return () => clearInterval(id)
-  }, [waiting, load])
+  }, [waiting, Boolean(f?.confirmation), load])
 
   const connectGmail = async () => {
     try {
@@ -129,7 +131,7 @@ export default function Mail() {
       {status ? (
         <>
           <SectionHeader title="Forward from Gmail" />
-          <ForwardSetup status={status} email={status.email} onChanged={load} />
+          <ForwardSetup status={status} email={status.email} />
 
           <SectionHeader title="Outlook, Yahoo and others" />
           <Card>
@@ -139,6 +141,9 @@ export default function Mail() {
           </Card>
 
           {status.gmail || status.gmailConnect ? gmailSection : null}
+
+          <SectionHeader title="Stop or start over" />
+          <ForwardReset email={status.email} onChanged={load} />
         </>
       ) : null}
     </Screen>

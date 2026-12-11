@@ -489,7 +489,7 @@ app.get('/mail', auth, async (c) => {
     googleConfigured: googleConfigured(c.env),
     gmailConnect: gmailConnectEnabled(c.env),
     gmail: gmail ? { email: gmail.email, status: gmail.status, lastSyncAt: gmail.last_sync_at, lastError: gmail.last_error, push: Boolean(gmail.watch_expires_at) } : null,
-    forwarding: { address: `t_${user!.inbound_token}@${c.env.INBOUND_EMAIL_DOMAIN}`, confirmation: code ?? null, resetAt: user!.forwarding_reset_at ?? null },
+    forwarding: { address: `t_${user!.inbound_token}@${c.env.INBOUND_EMAIL_DOMAIN}`, confirmation: code ?? null, resetAt: user!.forwarding_reset_at ?? null, seenAt: user!.forward_seen_at ?? null },
   })
 })
 

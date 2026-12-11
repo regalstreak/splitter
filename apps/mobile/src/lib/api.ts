@@ -75,7 +75,7 @@ export type MailStatus = {
   googleConfigured: boolean
   gmailConnect: boolean
   gmail: { email: string; status: string; lastSyncAt: number | null; lastError: string | null; push: boolean } | null
-  forwarding: { address: string; confirmation: { code: string; link: string | null; received_at: number } | null; resetAt: number | null }
+  forwarding: { address: string; confirmation: { code: string; link: string | null; received_at: number } | null; resetAt: number | null; seenAt: number | null }
 }
 
 export type AuthMethods = { email: boolean; google: boolean; apple: boolean; devSignup: boolean }

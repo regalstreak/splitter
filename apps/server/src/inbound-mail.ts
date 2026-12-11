@@ -50,6 +50,7 @@ export const deliverInbound = async (
   }
   // Only bank and card alert senders become transactions.
   if (!isBankSender(from)) return 'not-bank'
+  await env.DB.prepare('UPDATE users SET forward_seen_at = ? WHERE id = ?').bind(Date.now(), user.id).run()
   await ingestEmail(
     env,
     user.id,

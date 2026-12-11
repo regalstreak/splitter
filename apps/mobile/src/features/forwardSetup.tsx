@@ -112,11 +112,10 @@ const Do = ({ children }: { children: ReactNode }) => {
  * Each step ticks itself off from what we can see (confirmation mail arrived, first forwarded
  * alert imported) or from the user's own taps.
  */
-export const ForwardSetup = ({ status, email, onChanged }: { status: MailStatus; email: string | null; onChanged: () => void }) => {
+export const ForwardSetup = ({ status, email }: { status: MailStatus; email: string | null }) => {
   const t = useTheme()
   const feed = useFeed()
   const [, bump] = useState(0)
-  const [busy, setBusy] = useState(false)
   const mark = (key: string) => {
     kv.set(key, true)
     bump((n) => n + 1)
@@ -126,7 +125,8 @@ export const ForwardSetup = ({ status, email, onChanged }: { status: MailStatus;
   const resetAt = status.forwarding.resetAt ?? 0
   if (resetAt > kv.get(FLAGS_AT, 0)) clearLocalTicks(resetAt)
 
-  const working = feed.some((x) => x.txn?.source === 'forward' && (x.txn.createdAt ?? 0) > resetAt)
+  const seenAt = status.forwarding.seenAt ?? 0
+  const working = seenAt > resetAt || feed.some((x) => x.txn?.source === 'forward' && (x.txn.createdAt ?? 0) > resetAt)
   const confirmation = status.forwarding.confirmation
   const copied = working || Boolean(confirmation) || kv.get(COPIED, false)
   const added = working || Boolean(confirmation)
@@ -135,29 +135,6 @@ export const ForwardSetup = ({ status, email, onChanged }: { status: MailStatus;
   const steps = [copied, added, confirmed, working]
   const current = steps.indexOf(false)
   const state = (i: number): State => (steps[i] ? 'done' : i === current ? 'active' : 'todo')
-
-  const startOver = async () => {
-    setBusy(true)
-    try {
-      const r = await api.forwardingReset()
-      clearLocalTicks(r.resetAt)
-      toast('New address ready. Start again from step 1.')
-      onChanged()
-    } catch (e) {
-      toast(e instanceof ApiError ? e.message : 'Could not reset. Try again.')
-    } finally {
-      setBusy(false)
-    }
-  }
-  const confirmStartOver = () =>
-    Alert.alert(
-      'Start setup over?',
-      'You’ll get a new Splitter address and set it up in Gmail again. Mail sent to your current address will be ignored, so remove it and its filter from Gmail. Transactions already imported stay.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Start over', onPress: startOver },
-      ],
-    )
 
   const copyAddress = async () => {
     await Clipboard.setStringAsync(status.forwarding.address)
@@ -277,7 +254,7 @@ export const ForwardSetup = ({ status, email, onChanged }: { status: MailStatus;
               icon="open-outline"
               size="md"
               variant={current === 3 ? 'primary' : 'secondary'}
-              style={{ flex: 1 }}
+              style={{ flexGrow: 1 }}
               onPress={() => {
                 open(gmailUrl(email, `search/${encodeURIComponent(BANK_SEARCH)}`))
                 mark(FILTER_OPENED)
@@ -285,6 +262,7 @@ export const ForwardSetup = ({ status, email, onChanged }: { status: MailStatus;
             />
             <Button
               title="Copy search"
+              style={{ flexGrow: 1 }}
               icon="copy-outline"
               size="md"
               variant="secondary"
@@ -296,19 +274,55 @@ export const ForwardSetup = ({ status, email, onChanged }: { status: MailStatus;
           </View>
           {filterOpened ? (
             <Text variant="caption" tone="tertiary">
-              Done? Your next card or UPI payment will show up here and tick this off.
+              Done? This ticks itself off when the first email from your bank comes through the filter. Any bank email counts, even an OTP.
             </Text>
           ) : null}
         </Step>
       </View>
 
-      <View style={{ gap: 10, paddingTop: 14, borderTopWidth: 1, borderTopColor: t.border }}>
-        <Text variant="caption" tone="tertiary">
-          To stop forwarding, delete the filter and remove your Splitter address in{' '}
-          <L href={gmailUrl(email, 'settings/fwdandpop')}>Gmail forwarding settings</L>. To set it up again, start over with a new address.
-        </Text>
-        <Button title="Start over" icon="refresh-outline" size="md" variant="secondary" loading={busy} onPress={confirmStartOver} />
-      </View>
+    </Card>
+  )
+}
+
+/**
+ * Its own section under the setup, so it isn't the next thing to tap after step 4: stopping
+ * forwarding (in Gmail) and starting over with a fresh address.
+ */
+export const ForwardReset = ({ email, onChanged }: { email: string | null; onChanged: () => void }) => {
+  const [busy, setBusy] = useState(false)
+  const startOver = async () => {
+    setBusy(true)
+    try {
+      const r = await api.forwardingReset()
+      clearLocalTicks(r.resetAt)
+      toast('New address ready. Start again from step 1.')
+      onChanged()
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : 'Could not reset. Try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  const confirmStartOver = () =>
+    Alert.alert(
+      'Start setup over?',
+      'You’ll get a new Splitter address and set it up in Gmail again. Mail sent to your current address will be ignored, so remove it and its filter from Gmail. Transactions already imported stay.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Start over', onPress: startOver },
+      ],
+    )
+
+  return (
+    <Card style={{ gap: 12 }}>
+      <Text variant="body" tone="secondary">
+        To stop forwarding, delete the filter and remove your Splitter address in{' '}
+        <L href={gmailUrl(email, 'settings/fwdandpop')}>Gmail forwarding settings</L>.
+      </Text>
+      <Text variant="body" tone="secondary">
+        Removed it and want to set it up again? Start over to get a new address and go through the steps again.
+      </Text>
+      <Button title="Start over with a new address" icon="refresh-outline" size="md" variant="secondary" loading={busy} onPress={confirmStartOver} />
     </Card>
   )
 }
