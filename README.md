@@ -1,10 +1,11 @@
 <p align="center">
-  <a href="https://gosplitter.com"><img src="docs/readme/banner.jpg" alt="Splitter: split bills, track spending" width="100%"></a>
+  <a href="https://gosplitter.com"><img src="docs/readme/banner-2.jpg" alt="Splitter: split bills, track spending" width="100%"></a>
 </p>
 
 <p align="center">
   <a href="https://gosplitter.com"><img src="docs/readme/btn-web.png" alt="Open the web app" height="44"></a>&nbsp;
-  <a href="https://github.com/regalstreak/splitter/releases/latest/download/splitter.apk"><img src="docs/readme/btn-android.png" alt="Download for Android" height="44"></a>&nbsp;
+  <a href="https://github.com/regalstreak/splitter/releases/latest/download/splitter.apk"><img src="docs/readme/btn-android.png" alt="Download for Android" height="44"></a>
+  <br>
   <img src="docs/readme/btn-ios.png" alt="iPhone: TestFlight soon" height="44">&nbsp;
   <a href="#ai-assistants-mcp"><img src="docs/readme/btn-mcp.png" alt="Connect your AI assistant (MCP)" height="44"></a>
 </p>
