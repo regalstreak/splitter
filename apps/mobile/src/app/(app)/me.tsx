@@ -296,7 +296,7 @@ export default function Me() {
           onPress={() =>
             Alert.alert(
               'Delete your account?',
-              'This permanently deletes your profile, personal transactions, budgets and mail connection, and disconnects Gmail. Expenses you shared in groups stay visible to the other members. This cannot be undone.',
+              'This permanently deletes your profile, personal transactions, budgets and mail forwarding address. Expenses you shared in groups stay visible to the other members. This cannot be undone.',
               [
                 { text: 'Cancel', style: 'cancel' },
                 {
