@@ -9,7 +9,9 @@
     "typecheck": "tsc --noEmit",
     "web": "node scripts/build-web-workers.mjs && expo start --web",
     "build:web": "node scripts/build-web-workers.mjs && expo export -p web --clear",
-    "deploy:web": "bash scripts/deploy-web.sh"
+    "deploy:web": "bash scripts/deploy-web.sh",
+    "update:prod": "EXPO_PUBLIC_API_URL=https://api.gosplitter.com APP_VARIANT=production APP_DOMAIN=gosplitter.com eas update --channel production --platform all",
+    "update:preview": "EXPO_PUBLIC_API_URL=https://api.gosplitter.com APP_VARIANT=production APP_DOMAIN=gosplitter.com eas update --channel preview --platform all"
   },
   "dependencies": {
     "@expo/metro-runtime": "~6.1.2",
@@ -48,6 +50,7 @@
     "expo-sqlite": "~16.0.10",
     "expo-status-bar": "~3.0.9",
     "expo-system-ui": "~6.0.9",
+    "expo-updates": "~29.0.20",
     "expo-video": "~3.0.16",
     "expo-web-browser": "~15.0.11",
     "react": "19.1.0",

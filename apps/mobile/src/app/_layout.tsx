@@ -15,6 +15,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { completePendingWipes } from '../lib/auth.ts'
 import { installSyncRecovery } from '../lib/platform/lifecycle'
 import { PENDING_CONNECT, takePendingPath } from '../lib/connect.ts'
+import { useOtaUpdates } from '../lib/updates.ts'
 import { useSession } from '../lib/session.ts'
 import { useRegistry } from '../lib/stores.ts'
 import { ThemeProvider, useTheme } from '../theme/index.tsx'
@@ -47,6 +48,7 @@ const Root = () => {
   useEffect(() => {
     load()
   }, [load])
+  useOtaUpdates()
 
   useEffect(() => {
     SystemUI.setBackgroundColorAsync(t.bg).catch(() => {})

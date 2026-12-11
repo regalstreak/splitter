@@ -10,7 +10,8 @@
       "env": {
         "EXPO_PUBLIC_API_URL": "http://192.168.1.120:8791",
         "APP_VARIANT": "development"
-      }
+      },
+      "channel": "development"
     },
     "preview": {
       "distribution": "internal",
@@ -18,7 +19,8 @@
         "EXPO_PUBLIC_API_URL": "https://api.gosplitter.com",
         "APP_VARIANT": "production",
         "APP_DOMAIN": "gosplitter.com"
-      }
+      },
+      "channel": "preview"
     },
     "production": {
       "autoIncrement": true,
@@ -26,7 +28,8 @@
         "EXPO_PUBLIC_API_URL": "https://api.gosplitter.com",
         "APP_VARIANT": "production",
         "APP_DOMAIN": "gosplitter.com"
-      }
+      },
+      "channel": "production"
     }
   },
   "submit": {
