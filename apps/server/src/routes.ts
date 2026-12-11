@@ -22,6 +22,7 @@ import {
   verifyAppleToken,
   verifyEmailOtp,
   type Device,
+  rateLimit,
 } from './auth.ts'
 import {
   ackInbox,
@@ -58,7 +59,7 @@ import { consentInfo, decideConsent, listConnections, revokeAllConnections, star
 import { registerPages } from './pages.ts'
 import { storeClient } from './store-client.ts'
 import { ingestEmail, notifyTxn, type InboxTxn } from './ingest.ts'
-import { decrypt, encrypt, randomToken, verifyPkce } from './security.ts'
+import { decrypt, encrypt, newInboundToken, randomToken, verifyPkce } from './security.ts'
 import { syncStub } from './sync.ts'
 
 type Vars = { userId: string; sessionId: string }
@@ -488,8 +489,30 @@ app.get('/mail', auth, async (c) => {
     googleConfigured: googleConfigured(c.env),
     gmailConnect: gmailConnectEnabled(c.env),
     gmail: gmail ? { email: gmail.email, status: gmail.status, lastSyncAt: gmail.last_sync_at, lastError: gmail.last_error, push: Boolean(gmail.watch_expires_at) } : null,
-    forwarding: { address: `t_${user!.inbound_token}@${c.env.INBOUND_EMAIL_DOMAIN}`, confirmation: code ?? null },
+    forwarding: { address: `t_${user!.inbound_token}@${c.env.INBOUND_EMAIL_DOMAIN}`, confirmation: code ?? null, resetAt: user!.forwarding_reset_at ?? null },
   })
+})
+
+/**
+ * Start mail-forwarding setup over: forget Gmail's confirmation code and mark the time, so the
+ * checklist shows again (e.g. the user removed the address in Gmail and is adding it back).
+ * `newAddress` also replaces the forwarding address; mail to the old one is dropped from then on.
+ */
+app.post('/mail/forwarding/reset', auth, async (c) => {
+  const userId = c.get('userId')
+  const b = await body<{ newAddress?: boolean }>(c)
+  const now = Date.now()
+  const stmts = [
+    c.env.DB.prepare('DELETE FROM forwarding_codes WHERE user_id = ?').bind(userId),
+    c.env.DB.prepare('UPDATE users SET forwarding_reset_at = ?, updated_at = ? WHERE id = ?').bind(now, now, userId),
+  ]
+  if (b.newAddress === true) {
+    if (!(await rateLimit(c.env, `fwd-rotate:${userId}`, 5, 864e5))) return c.json({ error: 'Too many new addresses today. Try again tomorrow.' }, 429)
+    stmts.push(c.env.DB.prepare('UPDATE users SET inbound_token = ? WHERE id = ?').bind(newInboundToken(), userId))
+  }
+  await c.env.DB.batch(stmts)
+  const user = await getUser(c.env, userId)
+  return c.json({ address: `t_${user!.inbound_token}@${c.env.INBOUND_EMAIL_DOMAIN}`, resetAt: now })
 })
 
 /** Step 1 of connecting Gmail: a short-lived, pre-authorised state bound to this user + PKCE. */

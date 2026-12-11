@@ -129,7 +129,7 @@ export default function Mail() {
       {status ? (
         <>
           <SectionHeader title="Forward from Gmail" />
-          <ForwardSetup status={status} email={status.email} />
+          <ForwardSetup status={status} email={status.email} onChanged={load} />
 
           <SectionHeader title="Outlook, Yahoo and others" />
           <Card>

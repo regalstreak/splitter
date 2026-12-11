@@ -12,6 +12,7 @@ export type UserRow = {
   google_sub: string | null
   upi_vpa: string | null
   inbound_token: string
+  forwarding_reset_at?: number | null
   hints_json: string | null
   notify_min_amount: number
   created_at: number

@@ -75,7 +75,7 @@ export type MailStatus = {
   googleConfigured: boolean
   gmailConnect: boolean
   gmail: { email: string; status: string; lastSyncAt: number | null; lastError: string | null; push: boolean } | null
-  forwarding: { address: string; confirmation: { code: string; link: string | null; received_at: number } | null }
+  forwarding: { address: string; confirmation: { code: string; link: string | null; received_at: number } | null; resetAt: number | null }
 }
 
 export type AuthMethods = { email: boolean; google: boolean; apple: boolean; devSignup: boolean }
@@ -129,6 +129,8 @@ export const api = {
   gmailComplete: (code: string, codeVerifier: string) => post<{ ok: true; email: string }>('/mail/gmail/complete', { code, codeVerifier }),
   ack: (ids: string[]) => request('/inbox/ack', { method: 'POST', body: JSON.stringify({ ids }) }),
   mail: () => request<MailStatus>('/mail'),
+  /** Start forwarding setup over; `newAddress` also replaces the address (the old one stops working). */
+  forwardingReset: (newAddress: boolean) => post<{ address: string; resetAt: number }>('/mail/forwarding/reset', { newAddress }),
   mailSync: () => request<{ imported: number }>('/mail/sync', { method: 'POST' }),
   disconnectGmail: () => request('/mail/gmail', { method: 'DELETE' }),
   devIngest: (body: { from: string; subject: string; text: string; notify?: boolean }) =>

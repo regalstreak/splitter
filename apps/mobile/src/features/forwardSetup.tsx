@@ -2,9 +2,9 @@ import { Ionicons } from '@expo/vector-icons'
 import { gmailBankQuery } from '@splitter/core'
 import * as Clipboard from 'expo-clipboard'
 import { useState, type ReactNode } from 'react'
-import { Linking, Platform, View } from 'react-native'
+import { Alert, Linking, Platform, View } from 'react-native'
 
-import type { MailStatus } from '../lib/api.ts'
+import { api, ApiError, type MailStatus } from '../lib/api.ts'
 import { relative } from '../lib/dates.ts'
 import { kv } from '../lib/prefs.ts'
 import { useFeed } from '../lib/spend.ts'
@@ -16,6 +16,13 @@ const BANK_SEARCH = gmailBankQuery()
 const COPIED = 'fwd.copied'
 const CONFIRMED = 'fwd.confirmed'
 const FILTER_OPENED = 'fwd.filterOpened'
+/** The server's resetAt that this device's ticks belong to; older ticks are dropped. */
+const FLAGS_AT = 'fwd.flagsAt'
+
+const clearLocalTicks = (resetAt: number) => {
+  for (const k of [COPIED, CONFIRMED, FILTER_OPENED]) kv.remove(k)
+  kv.set(FLAGS_AT, resetAt)
+}
 
 /**
  * Gmail web links (desktop Gmail only: the app and mobile site have no forwarding or filters).
@@ -105,16 +112,21 @@ const Do = ({ children }: { children: ReactNode }) => {
  * Each step ticks itself off from what we can see (confirmation mail arrived, first forwarded
  * alert imported) or from the user's own taps.
  */
-export const ForwardSetup = ({ status, email }: { status: MailStatus; email: string | null }) => {
+export const ForwardSetup = ({ status, email, onChanged }: { status: MailStatus; email: string | null; onChanged: () => void }) => {
   const t = useTheme()
   const feed = useFeed()
   const [, bump] = useState(0)
+  const [busy, setBusy] = useState<'reset' | 'rotate' | null>(null)
   const mark = (key: string) => {
     kv.set(key, true)
     bump((n) => n + 1)
   }
 
-  const working = feed.some((x) => x.txn?.source === 'forward')
+  // A reset made on another device also clears this device's ticks.
+  const resetAt = status.forwarding.resetAt ?? 0
+  if (resetAt > kv.get(FLAGS_AT, 0)) clearLocalTicks(resetAt)
+
+  const working = feed.some((x) => x.txn?.source === 'forward' && (x.txn.createdAt ?? 0) > resetAt)
   const confirmation = status.forwarding.confirmation
   const copied = working || Boolean(confirmation) || kv.get(COPIED, false)
   const added = working || Boolean(confirmation)
@@ -123,6 +135,38 @@ export const ForwardSetup = ({ status, email }: { status: MailStatus; email: str
   const steps = [copied, added, confirmed, working]
   const current = steps.indexOf(false)
   const state = (i: number): State => (steps[i] ? 'done' : i === current ? 'active' : 'todo')
+
+  const reset = async (newAddress: boolean) => {
+    setBusy(newAddress ? 'rotate' : 'reset')
+    try {
+      const r = await api.forwardingReset(newAddress)
+      clearLocalTicks(r.resetAt)
+      toast(newAddress ? 'New address ready. Set it up in Gmail again.' : 'Setup reset. Start again from step 1.')
+      onChanged()
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : 'Could not reset. Try again.')
+    } finally {
+      setBusy(null)
+    }
+  }
+  const confirmReset = () =>
+    Alert.alert(
+      'Start setup over?',
+      'Use this if you removed your Splitter address in Gmail and want to add it again. Your address stays the same, and transactions already imported stay.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Start over', onPress: () => reset(false) },
+      ],
+    )
+  const confirmRotate = () =>
+    Alert.alert(
+      'Get a new address?',
+      'Mail sent to your current Splitter address will be ignored from now on, so any Gmail forwarding or filter using it stops bringing in transactions. You then set up the new address in Gmail. Transactions already imported stay.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'New address', style: 'destructive', onPress: () => reset(true) },
+      ],
+    )
 
   const copyAddress = async () => {
     await Clipboard.setStringAsync(status.forwarding.address)
@@ -231,7 +275,7 @@ export const ForwardSetup = ({ status, email }: { status: MailStatus; email: str
           <Text variant="caption" tone="tertiary">
             From now on Gmail forwards a copy of each new bank alert to Splitter. Nothing else is forwarded, and nothing leaves your inbox.
           </Text>
-          <View style={{ flexDirection: 'row', gap: 10 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
             <Button
               title={filterOpened ? 'Open again' : 'Open bank search'}
               icon="open-outline"
@@ -260,6 +304,17 @@ export const ForwardSetup = ({ status, email }: { status: MailStatus; email: str
             </Text>
           ) : null}
         </Step>
+      </View>
+
+      <View style={{ gap: 10, paddingTop: 14, borderTopWidth: 1, borderTopColor: t.border }}>
+        <Text variant="caption" tone="tertiary">
+          To stop forwarding, delete the filter and remove your Splitter address in{' '}
+          <L href={gmailUrl(email, 'settings/fwdandpop')}>Gmail forwarding settings</L>. Changed something in Gmail? Start over to walk through the steps again.
+        </Text>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <Button title="Start over" icon="refresh-outline" size="md" variant="secondary" style={{ flex: 1 }} loading={busy === 'reset'} disabled={busy !== null} onPress={confirmReset} />
+          <Button title="New address" icon="swap-horizontal-outline" size="md" variant="secondary" style={{ flex: 1 }} loading={busy === 'rotate'} disabled={busy !== null} onPress={confirmRotate} />
+        </View>
       </View>
     </Card>
   )
