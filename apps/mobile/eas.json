@@ -20,7 +20,8 @@
         "APP_VARIANT": "production",
         "APP_DOMAIN": "gosplitter.com"
       },
-      "channel": "preview"
+      "channel": "preview",
+      "autoIncrement": true
     },
     "production": {
       "autoIncrement": true,

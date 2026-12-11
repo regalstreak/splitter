@@ -1,0 +1,115 @@
+# Keeps the downloadable Android APK on the latest code.
+#
+# Every push to main that touches the app:
+#   1. If the native app changed (runtime fingerprint differs from the latest release), bump the
+#      patch version in app.json, commit + tag it, and make a new GitHub release. Installed apps see
+#      "Splitter x.y.z is out" in Me → App, and Orion / Obtainium pick it up.
+#   2. Publish the over-the-air update (preview + production channels), so installed apps update.
+#   3. Build a signed APK (EAS local build, keystore from EAS) and put it on the latest release as
+#      splitter.apk, so a fresh download is always current.
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/mobile/**
+      - packages/**
+      - pnpm-lock.yaml
+      - .github/workflows/android-apk.yml
+  workflow_dispatch:
+
+# one at a time; a newer push waits and then builds the newest code
+concurrency:
+  group: android-apk
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+  GH_TOKEN: ${{ github.token }}
+  EXPO_PUBLIC_API_URL: https://api.gosplitter.com
+  APP_VARIANT: production
+  APP_DOMAIN: gosplitter.com
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/node_modules/@angular "$AGENT_TOOLSDIRECTORY/CodeQL" || true
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: main
+
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Native change? (runtime fingerprint vs latest release)
+        id: rt
+        working-directory: apps/mobile
+        run: |
+          runtime() { npx expo-updates runtimeversion:resolve --platform android 2>/dev/null | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s).runtimeVersion))"; }
+          TAG=$(gh release view --json tagName --jq .tagName)
+          PREV=$(gh release download "$TAG" --pattern runtime.txt --output - 2>/dev/null || echo none)
+          NOW=$(runtime)
+          VERSION=$(node -p "require('./app.json').expo.version")
+          echo "latest release $TAG ($PREV), this commit $NOW, app.json $VERSION"
+          if [ "$NOW" != "$PREV" ]; then
+            NEXT=$(node -p "const [a,b,c]='$VERSION'.split('.').map(Number); [a,b,c+1].join('.')")
+            node -e "const f='app.json',j=require('./'+f); j.expo.version='$NEXT'; require('fs').writeFileSync(f, JSON.stringify(j,null,2)+'\n')"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -qam "release: v$NEXT [skip ci]"
+            git pull -q --rebase origin main
+            git tag "v$NEXT"
+            git push -q origin HEAD:main "v$NEXT"
+            VERSION=$NEXT
+            NOW=$(runtime)
+            echo "new=1" >> "$GITHUB_OUTPUT"
+          fi
+          echo "$NOW" > /tmp/runtime.txt
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Over-the-air update
+        working-directory: apps/mobile
+        run: |
+          MSG=$(git log -1 --format=%s ${{ github.sha }})
+          for ch in preview production; do npx eas-cli@latest update --channel $ch --platform all --message "$MSG" --non-interactive; done
+
+      - name: Build APK
+        working-directory: apps/mobile
+        run: npx eas-cli@latest build -p android --profile preview --local --non-interactive --output /tmp/splitter.apk
+
+      - name: Publish to GitHub release
+        run: |
+          V=${{ steps.rt.outputs.version }}; TAG=${{ steps.rt.outputs.tag }}
+          SHA=$(git rev-parse --short HEAD); WHEN=$(date -u '+%d %b %Y %H:%M UTC')
+          cp /tmp/splitter.apk /tmp/splitter-$V.apk
+          NOTES="Splitter $V for Android.
+
+          **[Download splitter.apk](https://github.com/regalstreak/splitter/releases/latest/download/splitter.apk)**, install it (allow installs from your browser). It updates itself over the air after that; a new release here means a native update, which the app offers under Me → App.
+
+          This APK is rebuilt on every change: latest build from \`$SHA\`, $WHEN."
+          if [ "${{ steps.rt.outputs.new }}" = "1" ]; then
+            gh release create "$TAG" /tmp/splitter.apk /tmp/splitter-$V.apk /tmp/runtime.txt --title "Splitter $V" --notes "$NOTES" --latest
+          else
+            gh release upload "$TAG" /tmp/splitter.apk /tmp/splitter-$V.apk /tmp/runtime.txt --clobber
+            gh release edit "$TAG" --notes "$NOTES"
+          fi
