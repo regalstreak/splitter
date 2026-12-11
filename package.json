@@ -14,5 +14,9 @@
   },
   "engines": {
     "node": ">=24"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "^6.2.9",
+    "vitest": "^4.1.12"
   }
 }
