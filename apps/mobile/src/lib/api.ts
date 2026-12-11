@@ -129,6 +129,8 @@ export const api = {
   gmailComplete: (code: string, codeVerifier: string) => post<{ ok: true; email: string }>('/mail/gmail/complete', { code, codeVerifier }),
   ack: (ids: string[]) => request('/inbox/ack', { method: 'POST', body: JSON.stringify({ ids }) }),
   mail: () => request<MailStatus>('/mail'),
+  /** Public: the group behind an invite code (shown while a new invitee signs up). */
+  invitePeek: (code: string) => request<{ name: string }>(`/invites/${encodeURIComponent(code)}`, { auth: false }),
   /** Start forwarding setup over with a new address (the old one stops working). */
   forwardingReset: () => post<{ address: string; resetAt: number }>('/mail/forwarding/reset', {}),
   mailSync: () => request<{ imported: number }>('/mail/sync', { method: 'POST' }),

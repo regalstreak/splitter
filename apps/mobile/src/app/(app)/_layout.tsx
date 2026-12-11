@@ -1,9 +1,9 @@
 import { userEvents, userTables } from '@splitter/schema'
 import { Effect, Fiber, Stream } from 'effect'
 import * as LocalAuthentication from 'expo-local-authentication'
-import { Stack } from 'expo-router'
+import { Stack, type ErrorBoundaryProps } from 'expo-router'
 import { Suspense, useEffect, useState, type ReactNode } from 'react'
-import { ActivityIndicator, AppState, View } from 'react-native'
+import { ActivityIndicator, AppState, Platform, View } from 'react-native'
 
 import { reconcileRemovedGroups, syncHintsWithGroups } from '../../lib/actions.ts'
 import { api, useOnline } from '../../lib/api.ts'
@@ -19,6 +19,27 @@ import { useTheme } from '../../theme/index.tsx'
 import { Mark } from '../../ui/art.tsx'
 import { DesktopShell, desktopRouteOptions, desktopScreenLayout, useDesktop } from '../../ui/desktop.tsx'
 import { Button, Text } from '../../ui/primitives.tsx'
+
+/**
+ * Anything that throws while the signed-in app renders (e.g. the offline database failing to open)
+ * lands here instead of leaving an empty screen.
+ */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  const t = useTheme()
+  console.warn('app error', error)
+  return (
+    <View style={{ flex: 1, backgroundColor: t.bg, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 32 }}>
+      <Mark size={40} />
+      <Text variant="heading" style={{ textAlign: 'center' }}>
+        Something went wrong
+      </Text>
+      <Text variant="body" tone="secondary" style={{ textAlign: 'center' }}>
+        Your data is safe on this device. Reload to try again.
+      </Text>
+      <Button title="Reload" icon="refresh" onPress={() => (Platform.OS === 'web' ? location.reload() : retry())} />
+    </View>
+  )
+}
 
 const Loading = () => {
   const t = useTheme()

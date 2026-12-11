@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { AgreeLine } from '../features/legal.tsx'
 import { api, type AuthMethods, type SignInResult } from '../lib/api.ts'
+import { peekPendingPath } from '../lib/connect.ts'
 import { appleAvailable, completeSignIn, devSignIn, sendEmailCode, signInWithApple, signInWithGoogle, verifyEmailCode } from '../lib/auth.ts'
 import { useTheme } from '../theme/index.tsx'
 import { Field, Mark } from '../ui/art.tsx'
@@ -228,9 +229,25 @@ export default function Onboarding() {
   return desktop ? <DesktopFrame>{content}</DesktopFrame> : content
 }
 
+/** Signed out with an invite link pending: which group it is (name loads from the server). */
+const useInvite = () => {
+  const [invite] = useState(() => /^\/join\/([A-Za-z0-9]+)$/.exec(peekPendingPath() ?? '')?.[1] ?? null)
+  const [name, setName] = useState<string | null>(null)
+  useEffect(() => {
+    if (!invite) return
+    api
+      .invitePeek(invite)
+      .then((r) => setName(r.name))
+      .catch(() => {})
+  }, [invite])
+  return invite ? { code: invite, name } : null
+}
+
 function Steps({ desktop }: { desktop: boolean }) {
-  // on desktop the story is always on screen, so sign-in starts straight away
-  const [step, setStep] = useState<Step>(desktop ? 'methods' : 'intro')
+  const invite = useInvite()
+  // on desktop the story is always on screen, and an invitee came to join a group, not for the
+  // story: both start at sign-in
+  const [step, setStep] = useState<Step>(desktop || invite ? 'methods' : 'intro')
   useEffect(() => {
     if (desktop && step === 'intro') setStep('methods')
   }, [desktop, step])
@@ -310,8 +327,12 @@ function Steps({ desktop }: { desktop: boolean }) {
     const none = methods && !methods.email && !methods.google && !(methods.apple && apple) && !(__DEV__ && methods.devSignup)
     return (
       <Shell
-        title="Sign in to Splitter"
-        body="Your groups and spends sync across your devices. We never post or send anything for you."
+        title={invite ? (invite.name ? `Join ${invite.name}` : 'You’re invited') : 'Sign in to Splitter'}
+        body={
+          invite
+            ? 'Sign in or create an account to join the group and split expenses together. It takes a minute.'
+            : 'Your groups and spends sync across your devices. We never post or send anything for you.'
+        }
         onBack={desktop ? undefined : () => setStep('intro')}
       >
         {methods === null ? <Text tone="secondary">Can’t reach the server. Check your connection and try again.</Text> : null}
@@ -411,7 +432,7 @@ function Steps({ desktop }: { desktop: boolean }) {
   return (
     <Shell
       title="What should we call you?"
-      body="Friends see this name on shared bills."
+      body={invite?.name ? `Friends see this name on shared bills. Next, you’ll join ${invite.name}.` : 'Friends see this name on shared bills.'}
       onBack={() => {
         setPending(null)
         setStep('methods')

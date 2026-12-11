@@ -432,6 +432,17 @@ app.post('/groups/:id/invite/rotate', auth, async (c) => {
   return c.json({ code, expiresAt: expires, url: `${c.env.PUBLIC_URL}/j/${code}`, appUrl: `${c.env.APP_SCHEME}://join/${code}` })
 })
 
+/**
+ * Public: the group name behind an invite code, so a signed-out invitee sees what they're joining
+ * while they sign up. Codes are random and short-lived; rate-limited per IP against guessing.
+ */
+app.get('/invites/:code', async (c) => {
+  await enforceRateLimit(c.env, `invite-peek:${ipOf(c)}`, 30, 3600e3)
+  const group = await getGroupByInvite(c.env, String(c.req.param('code') ?? '').slice(0, 16))
+  if (!group) return c.json({ error: 'That invite code is not valid or has expired' }, 404)
+  return c.json({ name: group.name })
+})
+
 app.post('/groups/join', auth, async (c) => {
   const userId = c.get('userId')
   await enforceRateLimit(c.env, `join-user:${userId}`, 20, 3600e3)

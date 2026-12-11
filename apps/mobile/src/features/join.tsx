@@ -37,8 +37,13 @@ export const JoinFlow = ({ code }: { code: string }) => {
     try {
       await claimMembership(state.groupId, memberId)
       toast(`Joined ${state.name}`)
-      router.dismissAll()
-      router.push(`/group/${state.groupId}`)
+      // From the "Join a group" sheet: close it and open the group on top of the tabs. From an
+      // invite link the join screen is the whole stack (dismissAll() has nothing to pop): swap it
+      // for the group, so Back doesn't return to the finished join screen.
+      if (router.canDismiss()) {
+        router.dismissAll()
+        router.push(`/group/${state.groupId}`)
+      } else router.replace(`/group/${state.groupId}`)
     } catch (e) {
       toast((e as Error).message, 'alert-circle')
     } finally {
