@@ -74,8 +74,10 @@ const StoryPage = ({
   const cur = PAGES[page]!
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
-      <Field key={`top-${page}`} kind="flow" height={300} />
-      <Field key={`bottom-${page}`} kind="flow" height={260} style={{ top: 'auto', bottom: 0, transform: [{ rotate: '180deg' }] }} />
+      {/* not keyed by page: remounting recreated both videos every page, and each showed blank
+          until its first frame decoded (a flash every few seconds, worst on Android Chrome) */}
+      <Field kind="flow" height={300} />
+      <Field kind="flow" height={260} style={{ top: 'auto', bottom: 0, transform: [{ rotate: '180deg' }] }} />
       <View style={{ paddingTop: insets.top + 12, paddingHorizontal: 24, gap: 18 }}>
         <Timer index={page} count={PAGES.length} />
         <View style={{ alignItems: 'center' }}>

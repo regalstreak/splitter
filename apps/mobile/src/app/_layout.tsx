@@ -13,6 +13,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 
 import { completePendingWipes } from '../lib/auth.ts'
+import { installSyncRecovery } from '../lib/platform/lifecycle'
 import { PENDING_CONNECT, takePendingPath } from '../lib/connect.ts'
 import { useSession } from '../lib/session.ts'
 import { useRegistry } from '../lib/stores.ts'
@@ -23,6 +24,8 @@ import { ToastHost } from '../ui/layout.tsx'
 SplashScreen.preventAutoHideAsync().catch(() => {})
 // Erase offline data of accounts that signed out while their databases were still open.
 completePendingWipes()
+// Android Chrome web: restart sync after the tab was frozen in the background.
+installSyncRecovery()
 
 const FONTS = {
   SplitterDisplayBlack: require('../../assets/fonts/Display-Black.ttf'),
