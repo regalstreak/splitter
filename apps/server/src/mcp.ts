@@ -3,9 +3,10 @@
  * balances and spending, and add expenses or record payments on their behalf.
  *
  * Mounted at /mcp behind OAuth (see oauth.ts): every request carries a token tied to one user,
- * and `ctx.props.userId` is all a tool ever acts as. Reads and writes go through the same
- * LiveStore stores the apps use (store-client.ts), so a change shows up on everyone's phone and
- * the sync backend applies the same rules it applies to a phone.
+ * and `ctx.props.userId` is all a tool ever acts as. Writes are commands on the same engine the
+ * apps use (scopes.ts, same permission checks), so a change shows up on everyone's phone. Reads are
+ * index lookups (a month, a page, one row by id), never a whole history: balances come from each
+ * group's running totals.
  *
  * Stateless Streamable HTTP: a fresh server per request, no sessions to keep.
  */
@@ -16,15 +17,14 @@ import {
   groupEvents,
   groupStoreId,
   newId,
-  summarizeGroup,
+  summarizeLedger,
   userEvents,
   userStoreId,
   type Budget,
   type GroupExpense,
   type GroupInfo,
   type GroupMember,
-  type GroupSettlement,
-  type GroupSplitRow,
+  type Ledger,
   type MyGroup,
   type Profile,
   type Txn,
@@ -34,6 +34,7 @@ import { z } from 'zod'
 import { rateLimit } from './auth.ts'
 import { getUser, listUserGroups } from './db.ts'
 import type { Env } from './env.ts'
+import { getRows, rangeRows, smallTables } from './scopes.ts'
 import { storeClient, userMessage, type StoredEvent } from './store-client.ts'
 
 export type McpProps = { userId: string }
@@ -74,9 +75,45 @@ const money = (minor: number, currency = 'INR') => formatMoney(minor, currency)
 
 // ---- data access --------------------------------------------------------------------------------
 
-const readUser = async (c: Ctx, tables: string[]) => {
-  const id = userStoreId(c.userId)
-  return storeClient(c.env, c.userId, id).read(c.userId, id, tables)
+const userScopeOf = (c: Ctx) => `u:${c.userId}`
+
+/** Profile, budgets, rules and my groups (small tables). */
+const readUserSmall = async (c: Ctx) => {
+  const d = await smallTables(c.env, userScopeOf(c))
+  return { profile: d.get<Profile>('profile', 'me') ?? null, budgets: d.all<Budget>('budgets'), groups: d.all<MyGroup>('groups') }
+}
+
+/** One live transaction by id. */
+const getTxn = async (c: Ctx, id: string) => (await getRows<Txn>(c.env, userScopeOf(c), 'transactions', [id])).find((t) => t.deletedAt === null) ?? null
+
+/**
+ * Newest-first rows of a table within [from, to) that match `keep`, skipping `offset` matches.
+ * Reads index pages of 500; stops once it has a page of matches (or after `maxScan` rows).
+ */
+const scan = async <T extends Record<string, unknown>>(
+  c: Ctx,
+  scope: string,
+  tbl: string,
+  opts: { from?: number; to?: number; keep?: (row: T) => boolean; offset?: number; limit: number; maxScan?: number },
+) => {
+  const out: T[] = []
+  let skipped = 0
+  let scanned = 0
+  const maxScan = opts.maxScan ?? 50_000
+  for (let page = 0; ; page++) {
+    const rows = await rangeRows<T>(c.env, scope, tbl, { from: opts.from, to: opts.to, limit: 500, offset: page * 500 })
+    for (const r of rows) {
+      if (opts.keep && !opts.keep(r)) continue
+      if (skipped < (opts.offset ?? 0)) {
+        skipped++
+        continue
+      }
+      if (out.length === opts.limit) return { rows: out, more: true }
+      out.push(r)
+    }
+    scanned += rows.length
+    if (rows.length < 500 || scanned >= maxScan) return { rows: out, more: rows.length === 500 }
+  }
 }
 
 const commitUser = (c: Ctx, events: StoredEvent[]) => {
@@ -97,40 +134,31 @@ type Group = {
   info: GroupInfo
   members: GroupMember[]
   live: GroupMember[]
-  expenses: GroupExpense[]
-  splits: GroupSplitRow[]
-  settlements: GroupSettlement[]
   me: string | null
-  summary: ReturnType<typeof summarizeGroup>
+  summary: ReturnType<typeof summarizeLedger>
 }
 
+/** A group's info, members and balances (running totals): no expense history is read. */
 const loadGroup = async (c: Ctx, groupId: string): Promise<Group> => {
-  const id = groupStoreId(groupId)
-  const t = await storeClient(c.env, c.userId, id).read(c.userId, id, ['info', 'members', 'expenses', 'splits', 'settlements'])
-  const info = (t.info as GroupInfo[])[0]
+  const d = await smallTables(c.env, `g:${groupId}`)
+  const info = d.all<GroupInfo>('info')[0]
   if (!info) throw new ToolError('That group has not synced yet. Try again in a moment.')
-  const members = t.members as GroupMember[]
+  const members = d.all<GroupMember>('members').sort((a, b) => a.addedAt - b.addedAt)
   const me = members.find((m) => m.userId === c.userId && m.removedAt === null)?.id ?? null
-  const expenses = t.expenses as GroupExpense[]
-  const splits = t.splits as GroupSplitRow[]
-  const settlements = t.settlements as GroupSettlement[]
   return {
     id: groupId,
     info,
     members,
     live: members.filter((m) => m.removedAt === null),
-    expenses,
-    splits,
-    settlements,
     me,
-    summary: summarizeGroup(expenses, splits, settlements, info.simplifyDebts, me),
+    summary: summarizeLedger(d.get<Ledger>('ledger', 'sum'), info.simplifyDebts, me),
   }
 }
 
 /** Groups the server says this user is in, named from their own store where it knows them. */
 const myGroups = async (c: Ctx) => {
-  const [{ results }, user] = await Promise.all([listUserGroups(c.env, c.userId), readUser(c, ['groups'])])
-  const mine = new Map((user.groups as MyGroup[]).map((g) => [g.id, g]))
+  const [{ results }, user] = await Promise.all([listUserGroups(c.env, c.userId), readUserSmall(c)])
+  const mine = new Map(user.groups.map((g) => [g.id, g]))
   return results.map((r) => ({ id: r.id, name: mine.get(r.id)?.name || r.name || 'Group' }))
 }
 
@@ -164,37 +192,37 @@ const resolveMember = (g: Group, ref: string): string => {
 
 const memberName = (g: Group, id: string) => (id === g.me ? 'You' : (g.members.find((m) => m.id === id)?.name ?? 'Someone'))
 
-/** Per expense: payers and my share. */
-const expenseRows = (g: Group) => {
-  const by = new Map<string, { payers: { memberId: string; amount: number }[]; shares: { memberId: string; amount: number }[] }>()
-  for (const s of g.splits) {
-    const e = by.get(s.expenseId) ?? { payers: [], shares: [] }
-    ;(s.role === 'payer' ? e.payers : e.shares).push({ memberId: s.memberId, amount: s.amount })
-    by.set(s.expenseId, e)
+/** An expense as the assistant sees it. */
+const expenseView = (g: Group, e: GroupExpense) => {
+  const myShare = e.shares.find((s) => s.memberId === g.me)?.amount ?? 0
+  const iPaid = e.payers.find((p) => p.memberId === g.me)?.amount ?? 0
+  return {
+    id: e.id,
+    date: dayOf(e.spentAt),
+    description: e.description,
+    amount: money(e.amount, e.currency),
+    category: categoryOf(e.category).label,
+    paid_by: e.payers.map((p) => `${memberName(g, p.memberId)} ${money(p.amount, e.currency)}`).join(', '),
+    split: e.shares.map((s) => `${memberName(g, s.memberId)} ${money(s.amount, e.currency)}`).join(', '),
+    your_share: money(myShare, e.currency),
+    your_net: iPaid - myShare === 0 ? 'not involved' : iPaid - myShare > 0 ? `you lent ${money(iPaid - myShare, e.currency)}` : `you borrowed ${money(myShare - iPaid, e.currency)}`,
+    note: e.note,
+    _spentAt: e.spentAt,
+    _myShare: myShare,
+    _category: e.category,
   }
-  return g.expenses
-    .filter((e) => e.deletedAt === null)
-    .sort((a, b) => b.spentAt - a.spentAt)
-    .map((e) => {
-      const x = by.get(e.id) ?? { payers: [], shares: [] }
-      const myShare = x.shares.find((s) => s.memberId === g.me)?.amount ?? 0
-      const iPaid = x.payers.find((p) => p.memberId === g.me)?.amount ?? 0
-      return {
-        id: e.id,
-        date: dayOf(e.spentAt),
-        description: e.description,
-        amount: money(e.amount, e.currency),
-        category: categoryOf(e.category).label,
-        paid_by: x.payers.map((p) => `${memberName(g, p.memberId)} ${money(p.amount, e.currency)}`).join(', '),
-        split: x.shares.map((s) => `${memberName(g, s.memberId)} ${money(s.amount, e.currency)}`).join(', '),
-        your_share: money(myShare, e.currency),
-        your_net: iPaid - myShare === 0 ? 'not involved' : iPaid - myShare > 0 ? `you lent ${money(iPaid - myShare, e.currency)}` : `you borrowed ${money(myShare - iPaid, e.currency)}`,
-        note: e.note,
-        _spentAt: e.spentAt,
-        _myShare: myShare,
-        _category: e.category,
-      }
-    })
+}
+
+/** Live expenses, newest first, within [from, to), matching `keep`. */
+const groupExpenses = async (c: Ctx, g: Group, opts: { from?: number; to?: number; keep?: (e: ReturnType<typeof expenseView>) => boolean; offset?: number; limit: number }) => {
+  const r = await scan<GroupExpense>(c, `g:${g.id}`, 'expenses', {
+    from: opts.from,
+    to: opts.to,
+    keep: (e) => e.deletedAt === null && (!opts.keep || opts.keep(expenseView(g, e))),
+    offset: opts.offset,
+    limit: opts.limit,
+  })
+  return { rows: r.rows.map((e) => expenseView(g, e)), more: r.more }
 }
 
 const strip = <T extends Record<string, unknown>>(row: T) => Object.fromEntries(Object.entries(row).filter(([k]) => !k.startsWith('_')))
@@ -217,13 +245,13 @@ const balanceView = (g: Group) => {
 
 type SpendItem = { title: string; category: string; amount: number; at: number; kind: 'bank' | 'group'; group?: string }
 
-const spendItems = async (c: Ctx) => {
-  const user = await readUser(c, ['transactions', 'budgets', 'profile'])
-  const txns = (user.transactions as Txn[]).filter((t) => t.deletedAt === null)
-  const groups = await myGroups(c)
-  const loaded = await Promise.all(groups.map((g) => loadGroup(c, g.id).catch(() => null)))
+/** My spends in [from, to): personal bank spends + my share of group expenses (a month or two). */
+const spendItems = async (c: Ctx, from: number, to: number) => {
+  const [user, groupsList] = await Promise.all([readUserSmall(c), myGroups(c)])
+  const loaded = await Promise.all(groupsList.map((g) => loadGroup(c, g.id).catch(() => null)))
   const live = loaded.filter((g): g is Group => g !== null)
   const loadedIds = new Set(live.map((g) => g.id))
+  const txns = (await rangeRows<Txn>(c.env, userScopeOf(c), 'transactions', { from, to, limit: 20_000 })).filter((t) => t.deletedAt === null)
   const items: SpendItem[] = []
   for (const t of txns) {
     // split bank spends count through their group expense (my share), never twice
@@ -231,14 +259,18 @@ const spendItems = async (c: Ctx) => {
     if (t.direction !== 'debit' || !isSpendCategory(t.category) || t.status === 'ignored' || t.status === 'settlement') continue
     items.push({ title: t.merchant, category: t.category, amount: t.status === 'split' && t.myShare !== null ? t.myShare : t.amount, at: t.occurredAt, kind: 'bank' })
   }
-  for (const g of live) {
-    if (!g.me) continue
-    for (const e of expenseRows(g)) {
-      if (e._myShare <= 0 || !isSpendCategory(e._category)) continue
-      items.push({ title: e.description, category: e._category, amount: e._myShare, at: e._spentAt, kind: 'group', group: g.info.name })
-    }
-  }
-  return { items, txns, budgets: user.budgets as Budget[], profile: (user.profile as Profile[])[0] ?? null, groups: live }
+  await Promise.all(
+    live.map(async (g) => {
+      if (!g.me) return
+      for (const e of await rangeRows<GroupExpense>(c.env, `g:${g.id}`, 'expenses', { from, to, limit: 20_000 })) {
+        if (e.deletedAt !== null) continue
+        const myShare = e.shares.find((s) => s.memberId === g.me)?.amount ?? 0
+        if (myShare <= 0 || !isSpendCategory(e.category)) continue
+        items.push({ title: e.description, category: e.category, amount: myShare, at: e.spentAt, kind: 'group', group: g.info.name })
+      }
+    }),
+  )
+  return { items, budgets: user.budgets, profile: user.profile, groups: live }
 }
 
 const monthSummary = (items: SpendItem[], ym: string) => {
@@ -292,8 +324,8 @@ export const buildServer = (c: Ctx) => {
     'get_overview',
     { title: 'Overview', description: "The user's money at a glance: spending this month vs last month, and what they owe / are owed across all groups.", inputSchema: {}, annotations: read },
     run(async () => {
-      const { items, profile, groups } = await spendItems(c)
       const ym = monthOf(Date.now())
+      const { items, profile, groups } = await spendItems(c, monthBounds(prevMonth(ym)).start, monthBounds(ym).end)
       const now = monthSummary(items, ym)
       const before = monthSummary(items, prevMonth(ym))
       let owed = 0
@@ -346,7 +378,7 @@ export const buildServer = (c: Ctx) => {
         currency: g.info.currency,
         total_spent: money(g.summary.totalSpend, g.info.currency),
         ...balanceView(g),
-        recent_expenses: expenseRows(g).slice(0, recent).map(strip),
+        recent_expenses: recent ? (await groupExpenses(c, g, { limit: recent })).rows.map(strip) : [],
       }
     }),
   )
@@ -369,10 +401,14 @@ export const buildServer = (c: Ctx) => {
     run(async (a: { group: string; search?: string; from?: string; to?: string; limit: number; offset: number }) => {
       const g = await loadGroup(c, (await resolveGroup(c, a.group)).id)
       const q = a.search?.trim().toLowerCase()
-      const from = a.from ? dayStart(a.from) : -Infinity
-      const to = a.to ? dayStart(a.to) + 864e5 : Infinity
-      const rows = expenseRows(g).filter((e) => e._spentAt >= from && e._spentAt < to && (!q || `${e.description} ${e.category} ${e.paid_by}`.toLowerCase().includes(q)))
-      return { total: rows.length, expenses: rows.slice(a.offset, a.offset + a.limit).map(strip) }
+      const r = await groupExpenses(c, g, {
+        from: a.from ? dayStart(a.from) : undefined,
+        to: a.to ? dayStart(a.to) + 864e5 : undefined,
+        keep: q ? (e) => `${e.description} ${e.category} ${e.paid_by}`.toLowerCase().includes(q) : undefined,
+        offset: a.offset,
+        limit: a.limit,
+      })
+      return { expenses: r.rows.map(strip), has_more: r.more }
     }),
   )
 
@@ -393,21 +429,21 @@ export const buildServer = (c: Ctx) => {
       annotations: read,
     },
     run(async (a: { search?: string; from?: string; to?: string; category?: string; only?: 'spends' | 'money_in' | 'unsplit'; limit: number; offset: number }) => {
-      const user = await readUser(c, ['transactions'])
       const q = a.search?.trim().toLowerCase()
-      const from = a.from ? dayStart(a.from) : -Infinity
-      const to = a.to ? dayStart(a.to) + 864e5 : Infinity
-      const rows = (user.transactions as Txn[])
-        .filter((t) => t.deletedAt === null && t.occurredAt >= from && t.occurredAt < to)
-        .filter((t) => !a.category || t.category === a.category)
-        .filter((t) => !q || `${t.merchant} ${t.accountLabel} ${t.note ?? ''}`.toLowerCase().includes(q))
-        .filter((t) =>
-          a.only === 'spends' ? t.direction === 'debit' : a.only === 'money_in' ? t.direction === 'credit' : a.only === 'unsplit' ? t.direction === 'debit' && (t.status === 'new' || t.status === 'personal') : true,
-        )
-        .sort((x, y) => y.occurredAt - x.occurredAt)
+      const r = await scan<Txn>(c, userScopeOf(c), 'transactions', {
+        from: a.from ? dayStart(a.from) : undefined,
+        to: a.to ? dayStart(a.to) + 864e5 : undefined,
+        keep: (t) =>
+          t.deletedAt === null &&
+          (!a.category || t.category === a.category) &&
+          (!q || `${t.merchant} ${t.accountLabel} ${t.note ?? ''}`.toLowerCase().includes(q)) &&
+          (a.only === 'spends' ? t.direction === 'debit' : a.only === 'money_in' ? t.direction === 'credit' : a.only === 'unsplit' ? t.direction === 'debit' && (t.status === 'new' || t.status === 'personal') : true),
+        offset: a.offset,
+        limit: a.limit,
+      })
       return {
-        total: rows.length,
-        transactions: rows.slice(a.offset, a.offset + a.limit).map((t) => ({
+        has_more: r.more,
+        transactions: r.rows.map((t) => ({
           id: t.id,
           date: dayOf(t.occurredAt),
           merchant: t.merchant,
@@ -431,7 +467,7 @@ export const buildServer = (c: Ctx) => {
     },
     run(async ({ month }: { month?: string }) => {
       const ym = month ?? monthOf(Date.now())
-      const { items, budgets } = await spendItems(c)
+      const { items, budgets } = await spendItems(c, monthBounds(prevMonth(ym)).start, monthBounds(ym).end)
       const s = monthSummary(items, ym)
       const prev = monthSummary(items, prevMonth(ym))
       const budgetOf = new Map(budgets.map((b) => [b.category, b.amount]))
@@ -537,8 +573,7 @@ export const buildServer = (c: Ctx) => {
       annotations: write,
     },
     run(async (a: { transaction_id: string; group: string; split_between?: string[]; description?: string }) => {
-      const user = await readUser(c, ['transactions'])
-      const txn = (user.transactions as Txn[]).find((t) => t.id === a.transaction_id && t.deletedAt === null)
+      const txn = await getTxn(c, a.transaction_id)
       if (!txn) throw new ToolError('No transaction with that id. Use list_transactions to find it.')
       if (txn.direction !== 'debit') throw new ToolError('Only money you spent can be split')
       if (txn.status === 'split') throw new ToolError('That transaction is already split')
@@ -619,7 +654,7 @@ export const buildServer = (c: Ctx) => {
     run(async (a: { group: string; expense_id: string }) => {
       const g = await loadGroup(c, (await resolveGroup(c, a.group)).id)
       if (!g.me) throw new ToolError('You are not a member of this group')
-      const e = g.expenses.find((x) => x.id === a.expense_id && x.deletedAt === null)
+      const e = (await getRows<GroupExpense>(c.env, `g:${g.id}`, 'expenses', [a.expense_id])).find((x) => x.deletedAt === null)
       if (!e) throw new ToolError('No expense with that id in this group')
       await commitGroup(c, g.id, [ev(groupEvents.expenseDeleted({ id: e.id, actor: g.me, at: Date.now() }))])
       return { deleted: { id: e.id, description: e.description, amount: money(e.amount, e.currency), date: dayOf(e.spentAt) } }
@@ -635,8 +670,7 @@ export const buildServer = (c: Ctx) => {
       annotations: { ...write, idempotentHint: true },
     },
     run(async (a: { transaction_id: string; category: string; always_for_merchant: boolean }) => {
-      const user = await readUser(c, ['transactions'])
-      const txn = (user.transactions as Txn[]).find((t) => t.id === a.transaction_id && t.deletedAt === null)
+      const txn = await getTxn(c, a.transaction_id)
       if (!txn) throw new ToolError('No transaction with that id. Use list_transactions to find it.')
       const at = Date.now()
       await commitUser(c, [a.always_for_merchant ? ev(userEvents.ruleSet({ merchantKey: txn.merchantKey, category: a.category, at })) : ev(userEvents.txnEdited({ id: txn.id, category: a.category, at }))])
@@ -659,8 +693,7 @@ export const buildServer = (c: Ctx) => {
       annotations: write,
     },
     run(async (a: { merchant: string; amount: number; category?: string; date?: string; note?: string }) => {
-      const user = await readUser(c, ['profile'])
-      const currency = (user.profile as Profile[])[0]?.currency ?? 'INR'
+      const currency = (await readUserSmall(c)).profile?.currency ?? 'INR'
       const amount = toMinor(a.amount, currency)
       const now = Date.now()
       const occurredAt = a.date && a.date !== dayOf(now) ? dayStart(a.date) + 12 * 3600e3 : now

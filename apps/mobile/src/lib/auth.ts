@@ -118,7 +118,7 @@ export const signOut = async (opts: { everywhere?: boolean; skipServer?: boolean
     }
   }
   await useSession.getState().signOut()
-  clearData(s.userId)
+  await clearData(s.userId)
   kv.set(PENDING_WIPE, [...new Set([...kv.get<string[]>(PENDING_WIPE, []), s.userId])])
   await completePendingWipes()
   // Web: the sync workers can still hold the database files open, so the wipe may not finish

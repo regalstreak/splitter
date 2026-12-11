@@ -1,7 +1,7 @@
 import { CATEGORIES, categoryOf } from '@splitter/core'
 import { userEvents } from '@splitter/schema'
 import { router, useLocalSearchParams } from 'expo-router'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Alert, TextInput, View } from 'react-native'
 import Animated from 'react-native-reanimated'
 
@@ -9,7 +9,7 @@ import { setTxnCategory, setTxnStatus, undoSplit } from '../../../lib/actions.ts
 import { dayLabel, time } from '../../../lib/dates.ts'
 import { useHub } from '../../../lib/hub.tsx'
 import { useUserStore } from '../../../lib/stores.ts'
-import { useUserData } from '../../../lib/data.ts'
+import { useTxn } from '../../../lib/queries.ts'
 import { fonts, radius, useTheme } from '../../../theme/index.tsx'
 import { Header, Money, Screen, toast } from '../../../ui/layout.tsx'
 import { GroupCover } from '../../../ui/art.tsx'
@@ -22,12 +22,13 @@ export default function TxnDetail() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const t = useTheme()
   const userStore = useUserStore()
-  const { transactions } = useUserData()
-  const txn = useMemo(() => transactions.find((x) => x.id === id), [transactions, id])
+  const found = useTxn(id)
+  const txn = found ?? undefined
   const group = useHub((s) => (txn?.groupId ? s.groups[txn.groupId] : undefined))
   const [always, setAlways] = useState(false)
   const [note, setNote] = useState<string | null>(null)
 
+  if (found === undefined) return <Screen header={<Header />}>{null}</Screen>
   if (!txn)
     return (
       <Screen header={<Header />}>

@@ -1,4 +1,5 @@
 import { formatMoney } from '@splitter/core'
+import { userScope, type Txn } from '@splitter/schema'
 import Constants from 'expo-constants'
 import * as Device from 'expo-device'
 import * as Notifications from 'expo-notifications'
@@ -10,9 +11,10 @@ import { toast } from '../ui/layout.tsx'
 import { importTxn, pullInbox, setTxnStatus, splitTxnEqually } from './actions.ts'
 import { api, type InboxTxn } from './api.ts'
 import { usePrefs } from './prefs.ts'
+import { useSession } from './session.ts'
 
 import { getUserStore } from './stores.ts'
-import { scheduleSync, syncNow, userView } from './data.ts'
+import { getRow, scheduleSync, syncNow, userSmall } from './data.ts'
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
@@ -97,7 +99,8 @@ const authoritativeTxn = async (hint: InboxTxn): Promise<InboxTxn | null> => {
   try {
     return (await api.inboxItem(hint.id)).txn
   } catch {
-    const local = userView().transactions.find((x) => x.id === hint.id)
+    const uid = useSession.getState().session?.userId
+    const local = uid ? await getRow<Txn>(userScope(uid), 'transactions', hint.id) : undefined
     return local ? ({ ...hint, ...local } as InboxTxn) : null
   }
 }
@@ -123,7 +126,7 @@ const handleResponse = async (response: Notifications.NotificationResponse) => {
   importTxn(userStore, txn)
   pullInbox().catch(() => {})
   // Only suggest groups the user actually belongs to.
-  if (data.suggestion && !userView().groups.some((g) => g.id === data.suggestion!.groupId)) data.suggestion = null
+  if (data.suggestion && !userSmall().groups.some((g) => g.id === data.suggestion!.groupId)) data.suggestion = null
   switch (response.actionIdentifier) {
     case ACTION.splitSuggested: {
       if (!data.suggestion) break

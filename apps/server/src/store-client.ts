@@ -1,13 +1,12 @@
 /**
- * Server-side data access for the MCP endpoint (AI assistants), on the same engine the apps use
- * (scopes.ts): reads come from the stored rows, writes are commands checked with the same
- * permissions as a phone's.
+ * Writes for the MCP endpoint (AI assistants), on the same engine the apps use (scopes.ts):
+ * commands checked with the same permissions as a phone's. Reads live in mcp.ts (index lookups).
  */
 import { DurableObject } from 'cloudflare:workers'
-import { groupData, newId, parseStoreId, userData, type Doc } from '@splitter/schema'
+import { newId, parseStoreId } from '@splitter/schema'
 
 import type { Env } from './env.ts'
-import { authStateOf, commit, loadScope } from './scopes.ts'
+import { authStateOf, commit } from './scopes.ts'
 import { notifyGroupActivity } from './group-notify.ts'
 
 export type StoredEvent = { name: string; args: Record<string, unknown> }
@@ -32,23 +31,7 @@ const scopeOf = (storeId: string) => {
   return { kind: p.kind, id: p.id, scope: `${p.kind === 'group' ? 'g' : 'u'}:${p.id}` }
 }
 
-const tablesOf = (kind: 'user' | 'group', doc: Doc): Record<string, unknown[]> => {
-  if (kind === 'group') {
-    const g = groupData(doc)
-    return { info: g.info ? [g.info] : [], members: g.members, expenses: g.expenses, splits: g.splits, settlements: g.settlements, activity: g.activity }
-  }
-  const u = userData(doc)
-  return { profile: u.profile ? [u.profile] : [], transactions: u.transactions, budgets: u.budgets, rules: u.rules, groups: u.groups }
-}
-
 export const storeClient = (env: Env, actingUserId: string, _storeId: string) => ({
-  /** Rows of the named tables (soft-deleted rows included; callers filter). */
-  async read(_userId: string, storeId: string, tables: string[]): Promise<Record<string, unknown[]>> {
-    const { kind, scope } = scopeOf(storeId)
-    const { doc } = await loadScope(env, scope)
-    const all = tablesOf(kind, doc)
-    return Object.fromEntries(tables.map((t) => [t, all[t] ?? []]))
-  },
   /** Apply commands as the acting user; any rejection is reported to the assistant. */
   async commit(_userId: string, storeId: string, events: StoredEvent[]): Promise<void> {
     const { kind, id, scope } = scopeOf(storeId)

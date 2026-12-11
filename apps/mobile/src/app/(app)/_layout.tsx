@@ -6,7 +6,7 @@ import { ActivityIndicator, AppState, Platform, View } from 'react-native'
 
 import { reconcileRemovedGroups, syncHintsWithGroups } from '../../lib/actions.ts'
 import { api } from '../../lib/api.ts'
-import { commitUser, hydrateData, persistNow, syncNow, useData, userView } from '../../lib/data.ts'
+import { commitUser, openData, persistNow, syncNow, useData, userSmall } from '../../lib/data.ts'
 import { rescueOldChanges } from '../../lib/rescue'
 import { toast } from '../../ui/layout.tsx'
 import { GroupsHub, useHub, useMyGroups } from '../../lib/hub.tsx'
@@ -52,20 +52,20 @@ const Loading = () => {
 }
 
 /** Keeps my data in sync with the server while signed in. */
-const useDataSync = (userId: string) => {
-  useState(() => hydrateData(userId))
+const useDataSync = (userId: string, ready: boolean) => {
   useEffect(() => {
+    if (!ready) return
     let firstDone = false
     const run = () =>
       syncNow().then(() => {
         if (firstDone) return
         firstDone = true
         // first launch on this account: fill in the profile from the account
-        if (userView().loaded && !userView().profile)
+        if (userSmall().loaded && !userSmall().profile)
           api
             .me()
             .then(({ user }) => {
-              if (!userView().profile) commitUser(userEvents.profileSet({ userId: user.id, name: user.name, upiVpa: user.upiVpa, email: user.email, currency: 'INR', at: Date.now() }))
+              if (!userSmall().profile) commitUser(userEvents.profileSet({ userId: user.id, name: user.name, upiVpa: user.upiVpa, email: user.email, currency: 'INR', at: Date.now() }))
             })
             .catch(() => {})
         // changes stuck in the old sync engine on this phone are sent now (once)
@@ -86,7 +86,7 @@ const useDataSync = (userId: string) => {
       clearInterval(timer)
       if (Platform.OS === 'web' && typeof window !== 'undefined') window.removeEventListener('pagehide', onHide)
     }
-  }, [userId])
+  }, [userId, ready])
   // a change the server refused is dropped; say so instead of failing silently
   const rejected = useData((s) => s.rejected)
   const [seen, setSeen] = useState(0)
@@ -99,10 +99,23 @@ const useDataSync = (userId: string) => {
   }, [rejected, seen])
 }
 
-/** Everything that needs my data. */
+/** Opens this account's on-device data (fast: only small tables are read), then the app. */
 const SignedIn = ({ children }: { children: ReactNode }) => {
   const me = useMe()
-  useDataSync(me.userId)
+  const ready = useData((s) => s.ready && s.userId === me.userId)
+  const [failed, setFailed] = useState<Error | null>(null)
+  useEffect(() => {
+    openData(me.userId).catch((e) => setFailed(e as Error))
+  }, [me.userId])
+  if (failed) throw failed
+  if (!ready) return <Loading />
+  return <SignedInReady>{children}</SignedInReady>
+}
+
+/** Everything that needs my data. */
+const SignedInReady = ({ children }: { children: ReactNode }) => {
+  const me = useMe()
+  useDataSync(me.userId, true)
   const groups = useMyGroups()
   const loadedCount = useHub((s) => Object.values(s.groups).filter((g) => g.loaded).length)
 

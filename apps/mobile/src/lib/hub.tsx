@@ -1,33 +1,17 @@
 import type { Debt } from '@splitter/core'
-import { summarizeGroup, userEvents, type GroupActivity, type GroupMember } from '@splitter/schema'
+import { summarizeLedger, userEvents, type GroupMember } from '@splitter/schema'
 import { Component, useEffect, useMemo, type ReactNode } from 'react'
 import { create } from 'zustand'
 
-import { timed } from './perf.ts'
 import { useMe } from './session.ts'
-import { useGroupData, useUserData } from './data.ts'
+import { useGroupSmall, useUserSmall } from './data.ts'
 import { useUserStore } from './stores.ts'
 
 /**
- * Cross-group aggregation: a compact summary of every group I'm in, for the Home / Groups / Spend
- * screens.
+ * Cross-group aggregation: a compact summary of every group I'm in, for the Home / Groups screens.
+ * Built from each group's small tables (info, members, running balances): no expense history is
+ * read, however old the group.
  */
-
-export type MyShare = {
-  groupId: string
-  expenseId: string
-  description: string
-  category: string
-  spentAt: number
-  share: number
-  paid: number
-  /** whole bill */
-  total: number
-  /** member ids of whoever paid */
-  payers: string[]
-  currency: string
-  sourceTxnId: string | null
-}
 
 export type GroupSummary = {
   id: string
@@ -42,15 +26,9 @@ export type GroupSummary = {
   withMe: Record<string, number>
   debts: Debt[]
   totalSpend: number
-  myShares: MyShare[]
-  activity: GroupActivity[]
   expenseCount: number
   lastActivityAt: number
   loaded: boolean
-  /** live expenses made from a bank transaction: sourceTxnId → that expense and my share of it */
-  links: Record<string, { expenseId: string; myShare: number }>
-  /** expenses deleted in this group (a split pointing at one of these is undone) */
-  deleted: string[]
 }
 
 export const useHub = create<{ groups: Record<string, GroupSummary> }>(() => ({ groups: {} }))
@@ -59,83 +37,42 @@ export const useGroupSummary = (id: string) => useHub((s) => s.groups[id])
 
 /** Groups I'm in (not left), newest first. */
 export const useMyGroups = () => {
-  const { groups } = useUserData()
+  const { groups } = useUserSmall()
   return useMemo(() => groups.filter((g) => g.leftAt === null), [groups])
 }
 
 const GroupWatcher = ({ groupId, cachedName, cachedEmoji, myMemberIdHint }: { groupId: string; cachedName: string; cachedEmoji: string; myMemberIdHint: string | null }) => {
   const me = useMe()
   const userStore = useUserStore()
-  const { info, members, expenses, splits, settlements, activity: allActivity } = useGroupData(groupId)
-  const activity = useMemo(() => allActivity.slice(0, 15), [allActivity])
+  const { info, members, ledger, loaded } = useGroupSmall(groupId)
+  const myMemberId = members.find((m) => m.userId === me.userId && m.removedAt === null)?.id ?? myMemberIdHint
 
-  const myMemberId = members.find((m) => m.userId === me.userId)?.id ?? myMemberIdHint
-
-  const summary = useMemo<GroupSummary>(() => timed(`groupSummary ${expenses.length}e`, () => {
-    const s = summarizeGroup(expenses, splits, settlements, info?.simplifyDebts ?? true, myMemberId)
-    const live = new Map(expenses.filter((e) => e.deletedAt === null).map((e) => [e.id, e]))
-    const myShares: MyShare[] = []
-    if (myMemberId) {
-      const paid = new Map<string, number>()
-      const payers = new Map<string, string[]>()
-      for (const sp of splits) {
-        if (sp.role !== 'payer') continue
-        if (sp.memberId === myMemberId) paid.set(sp.expenseId, sp.amount)
-        payers.set(sp.expenseId, [...(payers.get(sp.expenseId) ?? []), sp.memberId])
-      }
-      for (const sp of splits) {
-        if (sp.role !== 'share' || sp.memberId !== myMemberId) continue
-        const e = live.get(sp.expenseId)
-        if (!e) continue
-        myShares.push({
-          groupId,
-          expenseId: e.id,
-          description: e.description,
-          category: e.category,
-          spentAt: e.spentAt,
-          share: sp.amount,
-          paid: paid.get(e.id) ?? 0,
-          total: e.amount,
-          payers: payers.get(e.id) ?? [],
-          currency: e.currency,
-          sourceTxnId: e.sourceTxnId,
-        })
-      }
-    }
-    const links: GroupSummary['links'] = {}
-    for (const e of live.values()) {
-      if (!e.sourceTxnId) continue
-      const mine = myMemberId ? splits.find((sp) => sp.expenseId === e.id && sp.role === 'share' && sp.memberId === myMemberId) : undefined
-      links[e.sourceTxnId] = { expenseId: e.id, myShare: mine?.amount ?? 0 }
-    }
+  const summary = useMemo<GroupSummary>(() => {
+    const s = summarizeLedger(ledger, info?.simplifyDebts ?? true, myMemberId)
     return {
       id: groupId,
-      links,
-      deleted: expenses.filter((e) => e.deletedAt !== null).map((e) => e.id),
       name: info?.name || cachedName,
       emoji: info?.emoji || cachedEmoji,
       kind: info?.kind ?? 'friends',
       currency: info?.currency ?? 'INR',
       simplify: info?.simplifyDebts ?? true,
-      members: [...members],
+      members,
       myMemberId,
       myNet: s.myNet,
       withMe: s.withMe,
       debts: s.debts,
       totalSpend: s.totalSpend,
-      myShares,
-      activity: [...activity],
-      expenseCount: live.size,
-      lastActivityAt: activity[0]?.at ?? 0,
-      loaded: Boolean(info),
+      expenseCount: ledger?.count ?? 0,
+      lastActivityAt: ledger?.lastAt ?? info?.createdAt ?? 0,
+      loaded: loaded && Boolean(info),
     }
-  }), [groupId, info, members, expenses, splits, settlements, activity, myMemberId, cachedName, cachedEmoji])
+  }, [groupId, info, members, ledger, loaded, myMemberId, cachedName, cachedEmoji])
 
   useEffect(() => {
     useHub.setState((s) => ({ groups: { ...s.groups, [groupId]: summary } }))
   }, [groupId, summary])
 
-  // keep the user store's cached group name / my member id fresh
+  // keep my data's cached group name / my member id fresh
   useEffect(() => {
     if (!info) return
     if (info.name !== cachedName || info.emoji !== cachedEmoji || (myMemberId && myMemberId !== myMemberIdHint)) {
@@ -152,55 +89,16 @@ class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
     return { failed: true }
   }
   componentDidCatch(e: unknown) {
-    console.warn('group store failed to load', e)
+    console.warn('group summary failed', e)
   }
   render() {
     return this.state.failed ? null : this.props.children
   }
 }
 
-
-/**
- * Keeps "split" bank transactions pointing at a live expense, whoever changed it (a friend on
- * their phone, an AI assistant): edited → my share follows; moved to another group → the link
- * follows; deleted → the transaction is mine again (unsplit).
- *
- * Only an expense seen as deleted undoes a split (one that hasn't synced yet is left alone), only
- * once every group has loaded (it may have moved to one that hasn't), and only after changes settle:
- * right after a save the summaries lag the user store by a render.
- */
-const SplitReconciler = ({ groupIds }: { groupIds: string[] }) => {
-  const userStore = useUserStore()
-  const { transactions } = useUserData()
-  const txns = useMemo(() => transactions.filter((t) => t.status === 'split' && t.deletedAt === null), [transactions])
-  const groups = useHub((s) => s.groups)
-  useEffect(() => {
-    const timer = setTimeout(() => reconcile(), 1500)
-    return () => clearTimeout(timer)
-    function reconcile() {
-    const loaded = groupIds.every((id) => groups[id]?.loaded)
-    const events = []
-    for (const txn of txns) {
-      const home = Object.values(groups).find((g) => g.links[txn.id])
-      const link = home?.links[txn.id]
-      if (home && link) {
-        if (home.id !== txn.groupId || link.expenseId !== txn.expenseId || link.myShare !== txn.myShare) {
-          events.push(userEvents.txnSplit({ id: txn.id, groupId: home.id, expenseId: link.expenseId, myShare: link.myShare, at: Date.now() }))
-        }
-      } else if (loaded && txn.groupId && txn.expenseId && groups[txn.groupId]?.deleted.includes(txn.expenseId)) {
-        events.push(userEvents.txnUnsplit({ id: txn.id, at: Date.now() }))
-      }
-    }
-    if (events.length) userStore.commit(...events)
-    }
-  }, [txns, groups, groupIds, userStore])
-  return null
-}
-
 /** Mount once inside the signed-in area. */
 export const GroupsHub = () => {
   const groups = useMyGroups()
-  const groupIds = useMemo(() => groups.map((g) => g.id), [groups])
   useEffect(() => {
     const ids = new Set(groups.map((g) => g.id))
     useHub.setState((s) => ({ groups: Object.fromEntries(Object.entries(s.groups).filter(([id]) => ids.has(id))) }))
@@ -212,7 +110,6 @@ export const GroupsHub = () => {
           <GroupWatcher groupId={g.id} cachedName={g.name} cachedEmoji={g.emoji} myMemberIdHint={g.myMemberId} />
         </Boundary>
       ))}
-      <SplitReconciler groupIds={groupIds} />
     </>
   )
 }

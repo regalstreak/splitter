@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons'
 import { CATEGORIES, categorize, formatMoney, merchantKey, parseAmount, SplitError, suggestGroup, type SplitType } from '@splitter/core'
+import { splitsOf, userScope, type GroupExpense, type Txn } from '@splitter/schema'
 import * as Haptics from 'expo-haptics'
 import { router, useLocalSearchParams } from 'expo-router'
 import { Suspense, useEffect, useMemo, useState } from 'react'
@@ -11,7 +12,8 @@ import { MemberPill } from '../../../features/rows.tsx'
 import { buildShares, deleteExpense, getHints, markTxnSplit, rememberSplit, saveExpense } from '../../../lib/actions.ts'
 import { startOfDay, shortDate } from '../../../lib/dates.ts'
 import { useMyGroups } from '../../../lib/hub.tsx'
-import { useGroupData, useUserData, userView } from '../../../lib/data.ts'
+import { getRow, useGroupSmall, useUserSmall } from '../../../lib/data.ts'
+import { useExpense, useTxn } from '../../../lib/queries.ts'
 import { useMe } from '../../../lib/session.ts'
 import { useGroupStore, useUserStore } from '../../../lib/stores.ts'
 import { fonts, radius, useTheme } from '../../../theme/index.tsx'
@@ -38,8 +40,8 @@ export default function NewExpense() {
   const params = useLocalSearchParams<{ groupId?: string; txnId?: string; expenseId?: string; moveFrom?: string }>()
   const moving = Boolean(params.moveFrom && params.expenseId)
   const groups = useMyGroups()
-  const { transactions } = useUserData()
-  const txn = useMemo(() => (params.txnId ? transactions.find((x) => x.id === params.txnId) : undefined), [transactions, params.txnId])
+  const foundTxn = useTxn(params.txnId)
+  const txn = foundTxn ?? undefined
   const initialGroup = useMemo(() => {
     if (moving) return groups.find((g) => g.id !== params.moveFrom)?.id ?? null
     if (params.groupId) return params.groupId
@@ -74,7 +76,9 @@ export default function NewExpense() {
               ))}
             </ScrollView>
           ) : null}
-          {groupId ? (
+          {params.txnId && foundTxn === undefined ? (
+            <ActivityIndicator style={{ marginTop: 40 }} color="#8FB6FF" />
+          ) : groupId ? (
             <Suspense fallback={<ActivityIndicator style={{ marginTop: 40 }} color="#8FB6FF" />}>
               <ExpenseForm key={groupId} groupId={groupId} txn={txn ?? null} expenseId={params.expenseId} moveFrom={moving ? params.moveFrom : undefined} canMove={groups.length > 1} />
             </Suspense>
@@ -94,22 +98,28 @@ const norm = (s: string) => s.trim().toLowerCase()
  * starts from it, with people matched by account (or name, for placeholders); saving adds it here
  * and deletes the original.
  */
-const ExpenseForm = ({ groupId, txn, expenseId, moveFrom, canMove }: { groupId: string; txn: TxnLike; expenseId?: string; moveFrom?: string; canMove?: boolean }) => {
+const ExpenseForm = (props: { groupId: string; txn: TxnLike; expenseId?: string; moveFrom?: string; canMove?: boolean }) => {
+  // the expense being edited is read from the device first; the form starts from it
+  const found = useExpense(props.moveFrom ?? props.groupId, props.expenseId)
+  if (props.expenseId && found === undefined) return <ActivityIndicator style={{ marginTop: 40 }} color="#8FB6FF" />
+  return <ExpenseFormBody key={found?.id ?? 'new'} {...props} existing={found ?? undefined} />
+}
+
+const ExpenseFormBody = ({ groupId, txn, expenseId, moveFrom, canMove, existing }: { groupId: string; txn: TxnLike; expenseId?: string; moveFrom?: string; canMove?: boolean; existing: GroupExpense | undefined }) => {
   const t = useTheme()
   const insets = useSafeAreaInsets()
   const me = useMe()
   const userStore = useUserStore()
   const store = useGroupStore(groupId)
-  const here = useGroupData(groupId)
+  const here = useGroupSmall(groupId)
   const info = here.info
   const allMembers = here.members
   const members = allMembers.filter((m) => !m.removedAt)
   const sourceStore = useGroupStore(moveFrom ?? groupId)
-  const source = useGroupData(moveFrom ?? groupId)
-  const existing = useMemo(() => (expenseId ? source.expenses.find((e) => e.id === expenseId) : undefined), [source.expenses, expenseId])
-  const existingSplits = useMemo(() => (expenseId ? source.splits.filter((s) => s.expenseId === expenseId) : []), [source.splits, expenseId])
+  const source = useGroupSmall(moveFrom ?? groupId)
+  const existingSplits = useMemo(() => (existing ? splitsOf([existing]) : []), [existing])
   const sourceMembers = source.members
-  const myGroupsData = useUserData().groups
+  const myGroupsData = useUserSmall().groups
   const myMemberId = members.find((m) => m.userId === me.userId)?.id ?? myGroupsData.find((g) => g.id === groupId)?.myMemberId ?? null
   const mySourceMemberId = moveFrom ? (sourceMembers.find((m) => m.userId === me.userId)?.id ?? myGroupsData.find((g) => g.id === moveFrom)?.myMemberId ?? null) : myMemberId
   // source member → member here (same account, else same name); identity when not moving
@@ -213,8 +223,10 @@ const ExpenseForm = ({ groupId, txn, expenseId, moveFrom, canMove }: { groupId: 
       if (moveFrom && existing) {
         if (mySourceMemberId) deleteExpense(sourceStore, mySourceMemberId, existing.id)
         // my own bank transaction follows the expense (the hub's reconciler covers everyone else's)
-        const linked = existing.sourceTxnId ? userView().transactions.find((x) => x.id === existing.sourceTxnId) : undefined
-        if (linked) markTxnSplit(userStore, linked.id, groupId, id, myShare)
+        if (existing.sourceTxnId && me.userId)
+          void getRow<Txn>(userScope(me.userId), 'transactions', existing.sourceTxnId).then((linked) => {
+            if (linked) markTxnSplit(userStore, linked.id, groupId, id, myShare)
+          })
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
         toast(`Moved to ${info?.name ?? 'group'}`)
         router.back()

@@ -1,121 +1,14 @@
-import { categoryOf, isSpendCategory } from '@splitter/core'
-import type { Txn } from '@splitter/schema'
+import { userScope, type Txn } from '@splitter/schema'
 import { useMemo } from 'react'
 
-import { monthRange } from './dates.ts'
-import { timed } from './perf.ts'
-import { useHub, type GroupSummary, type MyShare } from './hub.tsx'
-import { useUserData } from './data.ts'
+import { scanStored, useData, useUserSmall } from './data.ts'
+import { useHub } from './hub.tsx'
+import { useQuery } from './queries.ts'
 
-/** Live (not deleted) transactions, newest first. */
-export const useAllTxns = () => {
-  const { transactions } = useUserData()
-  return useMemo(() => transactions.filter((t) => t.deletedAt === null), [transactions])
-}
-export const useBudgets = () => useUserData().budgets
-export const useProfile = () => useUserData().profile
+export { canSplit, useFeedList, useMonthSpend, useOldestAt, type FeedItem, type MonthSpend } from './queries.ts'
 
-/**
- * One row of the money feed. Either a bank / manual transaction, or my share of a group bill.
- * A bank transaction that was split shows up once, as its group share, so nothing is doubled.
- */
-export type FeedItem = {
-  key: string
-  kind: 'txn' | 'share'
-  title: string
-  category: string
-  /** what the row shows: the transaction amount, or my share of a group bill */
-  amount: number
-  currency: string
-  at: number
-  credit: boolean
-  /** counts towards "you spent" */
-  counts: boolean
-  txn?: Txn
-  share?: MyShare & { groupName: string; payerNames: string[] }
-}
-
-/** A bank debit nobody has split yet: offers swipe-to-split. */
-export const canSplit = (t: Txn) => (t.status === 'new' || t.status === 'personal') && t.direction === 'debit' && isSpendCategory(t.category)
-
-const countsAsSpend = (t: Txn) =>
-  t.direction === 'debit' && isSpendCategory(t.category) && t.status !== 'ignored' && t.status !== 'settlement'
-
-export const buildFeed = (txns: readonly Txn[], groups: Record<string, GroupSummary>): FeedItem[] => {
-  const items: FeedItem[] = []
-  const loaded = new Set(Object.keys(groups))
-  for (const t of txns) {
-    if (t.status === 'split' && t.groupId && loaded.has(t.groupId) && t.expenseId) continue // shown as the group share
-    const splitElsewhere = t.status === 'split'
-    items.push({
-      key: `t:${t.id}`,
-      kind: 'txn',
-      title: t.merchant,
-      category: t.category,
-      amount: splitElsewhere && t.myShare !== null ? t.myShare : t.amount,
-      currency: t.currency,
-      at: t.occurredAt,
-      credit: t.direction === 'credit',
-      counts: countsAsSpend(t),
-      txn: t,
-    })
-  }
-  for (const g of Object.values(groups)) {
-    const nameOf = (id: string) => (id === g.myMemberId ? 'You' : (g.members.find((m) => m.id === id)?.name ?? 'Someone'))
-    for (const s of g.myShares) {
-      if (s.share <= 0) continue
-      items.push({
-        key: `s:${g.id}:${s.expenseId}`,
-        kind: 'share',
-        title: s.description,
-        category: s.category,
-        amount: s.share,
-        currency: s.currency,
-        at: s.spentAt,
-        credit: false,
-        counts: isSpendCategory(s.category),
-        share: { ...s, groupName: g.name, payerNames: s.payers.map(nameOf) },
-      })
-    }
-  }
-  return items.sort((a, b) => b.at - a.at)
-}
-
-/** Everything, newest first. */
-export const useFeed = () => {
-  const txns = useAllTxns()
-  const groups = useHub((s) => s.groups)
-  return useMemo(() => timed('buildFeed', () => buildFeed(txns, groups)), [txns, groups])
-}
-
-/**
- * "My spend" for a month: personal bank transactions + my share of every group expense
- * (whoever paid). Split bank transactions are counted through their group expense, so nothing
- * is double counted. Settle-ups, card bill payments, investments and income are excluded.
- */
-export const useMonthSpend = (month: string, currency = 'INR') => {
-  const feed = useFeed()
-  return useMemo(() => timed('monthSpend', () => {
-    const { start, end, days } = monthRange(month)
-    const items = feed.filter((i) => i.counts && i.currency === currency && i.at >= start && i.at < end)
-    const byCategory = new Map<string, number>()
-    const byDay = Array.from({ length: days }, () => 0)
-    const byMerchant = new Map<string, number>()
-    let total = 0
-    for (const i of items) {
-      total += i.amount
-      byCategory.set(i.category, (byCategory.get(i.category) ?? 0) + i.amount)
-      const day = new Date(i.at).getDate() - 1
-      byDay[day] = (byDay[day] ?? 0) + i.amount
-      byMerchant.set(i.title, (byMerchant.get(i.title) ?? 0) + i.amount)
-    }
-    const categories = [...byCategory.entries()]
-      .map(([id, amount]) => ({ ...categoryOf(id), amount }))
-      .sort((a, b) => b.amount - a.amount)
-    const merchants = [...byMerchant.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5)
-    return { total, items, categories, byDay, merchants }
-  }), [feed, month, currency])
-}
+export const useBudgets = () => useUserSmall().budgets
+export const useProfile = () => useUserSmall().profile
 
 /** Totals across all groups from my point of view. */
 export const useBalanceTotals = () => {
@@ -132,4 +25,20 @@ export const useBalanceTotals = () => {
     }
     return { owed, owe, net: owed - owe }
   }, [groups])
+}
+
+/** Has a forwarded bank alert arrived since `since`? (looks at the latest transactions only) */
+export const useForwardedSince = (since: number) => {
+  const rev = useData((s) => (s.ready ? s.rev : -1))
+  const uid = useData((s) => s.userId)
+  return (
+    useQuery(
+      rev >= 0 && uid ? `forwarded:${since}` : null,
+      async () => {
+        const recent = await scanStored({ tbl: 'transactions', scope: userScope(uid!), limit: 200 })
+        return recent.some((r) => (r.data as Txn).source === 'forward' && ((r.data as Txn).createdAt ?? 0) > since)
+      },
+      rev,
+    ) ?? false
+  )
 }

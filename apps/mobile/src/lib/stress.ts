@@ -7,7 +7,7 @@ import { groupEvents, newId, userEvents } from '@splitter/schema'
 
 import { createGroup } from './actions.ts'
 import { getGroupStore, getUserStore } from './stores.ts'
-import { groupView } from './data.ts'
+import { groupSmall } from './data.ts'
 
 const MERCHANTS = [
   'Swiggy', 'Zomato', 'Blinkit', 'Zepto', 'BigBasket', 'Uber India', 'Ola', 'Rapido', 'Amazon', 'Flipkart', 'Myntra', 'Starbucks',
@@ -70,7 +70,7 @@ export const seedBusyGroup = async (expenses = 1500, people = 8, months = 12): P
     members: Array.from({ length: people - 1 }, (_, i) => ({ name: ['Rahul', 'Priya', 'Aman', 'Sneha', 'Kabir', 'Isha', 'Dev', 'Meera'][i] ?? `Friend ${i + 1}` })),
   })
   const store = await getGroupStore(groupId)
-  const members = groupView(groupId).members.map((m) => m.id)
+  const members = groupSmall(groupId).members.map((m) => m.id)
   const me = members[0]!
   const span = months * 30 * DAY
   const BATCH = 150

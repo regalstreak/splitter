@@ -5,7 +5,7 @@ import { ActivityIndicator, View } from 'react-native'
 import Animated from 'react-native-reanimated'
 
 import { claimMembership, joinGroup } from '../lib/actions.ts'
-import { groupView } from '../lib/data.ts'
+import { groupSmall } from '../lib/data.ts'
 import { useTheme } from '../theme/index.tsx'
 import { GroupCover } from '../ui/art.tsx'
 import { toast } from '../ui/layout.tsx'
@@ -23,7 +23,7 @@ export const JoinFlow = ({ code }: { code: string }) => {
     joinGroup(code)
       .then((r) => {
         if (cancelled) return
-        const members = groupView(r.groupId).members.filter((m) => m.removedAt === null && !m.userId)
+        const members = groupSmall(r.groupId).members.filter((m) => m.removedAt === null && !m.userId)
         setState({ status: 'pick', groupId: r.groupId, name: r.name, emoji: r.emoji, members: [...members] })
       })
       .catch((e) => !cancelled && setState({ status: 'error', message: (e as Error).message }))

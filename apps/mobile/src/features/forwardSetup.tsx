@@ -7,7 +7,7 @@ import { Alert, Linking, Platform, View } from 'react-native'
 import { api, ApiError, type MailStatus } from '../lib/api.ts'
 import { relative } from '../lib/dates.ts'
 import { kv } from '../lib/prefs.ts'
-import { useFeed } from '../lib/spend.ts'
+import { useForwardedSince } from '../lib/spend.ts'
 import { fonts, radius, useTheme } from '../theme/index.tsx'
 import { toast } from '../ui/layout.tsx'
 import { Button, Card, Tap, Text } from '../ui/primitives.tsx'
@@ -114,7 +114,6 @@ const Do = ({ children }: { children: ReactNode }) => {
  */
 export const ForwardSetup = ({ status, email }: { status: MailStatus; email: string | null }) => {
   const t = useTheme()
-  const feed = useFeed()
   const [, bump] = useState(0)
   const mark = (key: string) => {
     kv.set(key, true)
@@ -126,7 +125,8 @@ export const ForwardSetup = ({ status, email }: { status: MailStatus; email: str
   if (resetAt > kv.get(FLAGS_AT, 0)) clearLocalTicks(resetAt)
 
   const seenAt = status.forwarding.seenAt ?? 0
-  const working = seenAt > resetAt || feed.some((x) => x.txn?.source === 'forward' && (x.txn.createdAt ?? 0) > resetAt)
+  const forwarded = useForwardedSince(resetAt)
+  const working = seenAt > resetAt || forwarded
   const confirmation = status.forwarding.confirmation
   const copied = working || Boolean(confirmation) || kv.get(COPIED, false)
   const added = working || Boolean(confirmation)

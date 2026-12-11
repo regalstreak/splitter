@@ -9,7 +9,8 @@ import { shareInvite } from "../../../../features/invite.ts";
 import { monthKey, monthLabel } from "../../../../lib/dates.ts";
 import { useGroupSummary } from "../../../../lib/hub.tsx";
 import { usePrefs } from "../../../../lib/prefs.ts";
-import { useGroupData } from "../../../../lib/data.ts";
+import { useGroupSmall } from "../../../../lib/data.ts";
+import { useGroupActivity, useGroupItems } from "../../../../lib/queries.ts";
 import { fonts, useTheme } from "../../../../theme/index.tsx";
 import { GroupCover } from "../../../../ui/art.tsx";
 import { useAsideColumn, useDesktopPage } from "../../../../ui/desktop.tsx";
@@ -79,18 +80,11 @@ const listNames = (names: string[]) =>
 
 const GroupDetail = ({ id }: { id: string }) => {
   const t = useTheme();
-  const data = useGroupData(id);
+  const small = useGroupSmall(id);
   const summary = useGroupSummary(id);
-  const expenses = useMemo(
-    () => data.expenses.filter((e) => e.deletedAt === null).sort((a, b) => b.spentAt - a.spentAt),
-    [data.expenses],
-  );
-  const splits = data.splits;
-  const settlements = useMemo(
-    () => data.settlements.filter((s) => s.deletedAt === null).sort((a, b) => b.settledAt - a.settledAt),
-    [data.settlements],
-  );
-  const groupCreator = data.info?.createdBy;
+  // expenses and payments are read from the device a page at a time (groups grow for years)
+  const items = useGroupItems(id);
+  const groupCreator = small.info?.createdBy;
   const hide = usePrefs((s) => s.hideAmounts);
   const [tabState, setTab] = useState<"expenses" | "balances" | "activity">(
     "expenses",
@@ -107,49 +101,19 @@ const GroupDetail = ({ id }: { id: string }) => {
     mid === me ? "You" : (members.find((m) => m.id === mid)?.name ?? "Someone");
   const lower = (s: string) => (s === "You" ? "you" : s);
 
-  const byExpense = useMemo(() => {
-    const map = new Map<
-      string,
-      {
-        payers: { memberId: string; amount: number }[];
-        myShare: number;
-        involved: boolean;
-      }
-    >();
-    for (const s of splits) {
-      const e = map.get(s.expenseId) ?? {
-        payers: [],
-        myShare: 0,
-        involved: false,
-      };
-      if (s.memberId === me) e.involved = true;
-      if (s.role === "payer")
-        e.payers.push({ memberId: s.memberId, amount: s.amount });
-      else if (s.memberId === me) e.myShare = s.amount;
-      map.set(s.expenseId, e);
-    }
-    return map;
-  }, [splits, me]);
-
+  const list = items.items;
   const feed = useMemo(() => {
-    const items = [
-      ...expenses.map((e) => ({ kind: "expense" as const, at: e.spentAt, e })),
-      ...settlements.map((s) => ({
-        kind: "settlement" as const,
-        at: s.settledAt,
-        s,
-      })),
-    ].sort((a, b) => b.at - a.at);
-    const out: ({ kind: "month"; key: string } | (typeof items)[number])[] = [];
+    const out: ({ kind: "month"; key: string } | (typeof list)[number])[] = [];
     let last = "";
-    for (const it of items) {
+    for (const it of list) {
       const m = monthKey(it.at);
       if (m !== last) out.push({ kind: "month", key: m });
       last = m;
       out.push(it);
     }
     return out;
-  }, [expenses, settlements]);
+  }, [list]);
+  const activity = useGroupActivity(id);
 
   if (!summary) return <Header title="" />;
 
@@ -220,7 +184,11 @@ const GroupDetail = ({ id }: { id: string }) => {
       );
     }
     const e = it.e;
-    const info = byExpense.get(e.id);
+    const info = {
+      payers: e.payers,
+      myShare: e.shares.find((s) => s.memberId === me)?.amount ?? 0,
+      involved: Boolean(me) && [...e.payers, ...e.shares].some((x) => x.memberId === me),
+    };
     const cat = categoryOf(e.category);
     const iPaid = info?.payers.find((p) => p.memberId === me)?.amount ?? 0;
     const mine = iPaid - (info?.myShare ?? 0);
@@ -432,6 +400,7 @@ const GroupDetail = ({ id }: { id: string }) => {
         />
       }
       data={tab === "expenses" ? feed : []}
+      onEndReached={tab === "expenses" ? items.loadMore : undefined}
       keyExtractor={(it) =>
         it.kind === "month"
           ? it.key
@@ -541,7 +510,7 @@ const GroupDetail = ({ id }: { id: string }) => {
             />
           </View>
 
-          {tab === "expenses" && feed.length === 0 ? (
+          {tab === "expenses" && feed.length === 0 && !items.loading ? (
             <Empty
               title="No expenses yet"
               body="Add the first one, or swipe a card spend on Home to split it here."
@@ -551,8 +520,8 @@ const GroupDetail = ({ id }: { id: string }) => {
 
           {tab === "activity" ? (
             <View style={{ marginTop: 8 }}>
-              {summary.activity.map((a, i) => (
-                <Animated.View key={a.id} entering={rise(i)}>
+              {activity.items.map((a, i) => (
+                <Animated.View key={a.id} entering={rise(Math.min(i, 12))}>
                   {i > 0 ? <Divider inset={50} /> : null}
                   <ActivityRow
                     a={a}
@@ -562,6 +531,9 @@ const GroupDetail = ({ id }: { id: string }) => {
                   />
                 </Animated.View>
               ))}
+              {activity.done ? null : (
+                <Button title="Show more" size="sm" variant="secondary" onPress={activity.loadMore} />
+              )}
             </View>
           ) : null}
         </View>

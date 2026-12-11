@@ -1,4 +1,5 @@
 import { categoryOf, formatMoney } from '@splitter/core'
+import { splitsOf } from '@splitter/schema'
 import { router, useLocalSearchParams } from 'expo-router'
 import { Suspense, useMemo } from 'react'
 import { ActivityIndicator, Alert, View } from 'react-native'
@@ -8,7 +9,8 @@ import { deleteExpense } from '../../../../lib/actions.ts'
 import { dayLabel, time } from '../../../../lib/dates.ts'
 import { useGroupSummary } from '../../../../lib/hub.tsx'
 import { useGroupStore } from '../../../../lib/stores.ts'
-import { useGroupData } from '../../../../lib/data.ts'
+import { useGroupSmall } from '../../../../lib/data.ts'
+import { useExpense } from '../../../../lib/queries.ts'
 import { useTheme } from '../../../../theme/index.tsx'
 import { Header, Money, Screen, toast } from '../../../../ui/layout.tsx'
 import { rise } from '../../../../ui/motion.ts'
@@ -27,14 +29,15 @@ const ExpenseDetail = ({ groupId, id }: { groupId: string; id: string }) => {
   const t = useTheme()
   const store = useGroupStore(groupId)
   const summary = useGroupSummary(groupId)
-  const data = useGroupData(groupId)
-  const expense = useMemo(() => data.expenses.find((e) => e.id === id), [data.expenses, id])
-  const splits = useMemo(() => data.splits.filter((s) => s.expenseId === id), [data.splits, id])
-  const info = data.info
+  const { info } = useGroupSmall(groupId)
+  const found = useExpense(groupId, id)
+  const expense = found ?? undefined
+  const splits = useMemo(() => (expense ? splitsOf([expense]) : []), [expense])
   const me = summary?.myMemberId
   const members = summary?.members ?? []
   const nameOf = (mid: string) => (mid === me ? 'You' : (members.find((m) => m.id === mid)?.name ?? 'Someone'))
 
+  if (found === undefined) return <Screen header={<Header />}>{null}</Screen>
   if (!expense) return <Screen header={<Header />}><Text tone="secondary">This expense no longer exists.</Text></Screen>
   const cat = categoryOf(expense.category)
   const payers = splits.filter((s) => s.role === 'payer')

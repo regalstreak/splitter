@@ -1,12 +1,12 @@
 import { categoryOf } from '@splitter/core'
 import { router, useLocalSearchParams } from 'expo-router'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { FlashList } from '@shopify/flash-list'
 import { ScrollView, View } from 'react-native'
 
 import { DayHeader, FeedRow } from '../../features/rows.tsx'
 import { monthKey, monthLabel, monthRange, shiftMonth, startOfDay } from '../../lib/dates.ts'
-import { useFeed, type FeedItem } from '../../lib/spend.ts'
+import { useFeedList, type FeedItem } from '../../lib/spend.ts'
 import { useTheme } from '../../theme/index.tsx'
 import { Header, usePageLayout } from '../../ui/layout.tsx'
 import { Chip, Empty, IconButton, Input } from '../../ui/primitives.tsx'
@@ -49,8 +49,13 @@ type Row = { kind: 'day'; at: number; key: string } | { kind: 'item'; item: Feed
 export default function Transactions() {
   const t = useTheme()
   const params = useLocalSearchParams<{ category?: string; month?: string }>()
-  const feed = useFeed()
   const [q, setQ] = useState('')
+  // search runs against the database as you type, a moment after the last key
+  const [query, setQuery] = useState('')
+  useEffect(() => {
+    const t = setTimeout(() => setQuery(q.trim().toLowerCase().replace(/[₹,]/g, '')), 180)
+    return () => clearTimeout(t)
+  }, [q])
   const [filter, setFilter] = useState<(typeof FILTERS)[number]['value']>('all')
   const ranges = useMemo(() => {
     const list = presets()
@@ -68,17 +73,22 @@ export default function Transactions() {
   const [picking, setPicking] = useState(false)
   const custom = range?.key === 'custom' ? range : null
 
-  const rows = useMemo(() => {
-    const query = q.trim().toLowerCase().replace(/[₹,]/g, '')
-    const list = feed.filter((x) => {
+  // read page by page: the time range narrows the index scan, the rest is checked per row
+  const feed = useFeedList(`${params.category ?? ''}|${range?.start ?? ''}-${range?.end ?? ''}|${filter}|${query}`, {
+    from: range && Number.isFinite(range.start) ? range.start : undefined,
+    to: range && Number.isFinite(range.end) ? range.end : undefined,
+    match: (x) => {
       if (params.category && (x.category !== params.category || !x.counts)) return false
-      if (range && (x.at < range.start || x.at >= range.end)) return false
       if (filter === 'spends' && !x.counts) return false
       if (filter === 'groups' && x.kind !== 'share') return false
       if (filter === 'in' && !x.credit) return false
       if (query && !query.split(/\s+/).every((w) => haystack(x).includes(w))) return false
       return true
-    })
+    },
+  })
+
+  const rows = useMemo(() => {
+    const list = feed.items
     const out: Row[] = []
     let lastDay = -1
     for (const item of list) {
@@ -88,7 +98,7 @@ export default function Transactions() {
       out.push({ kind: 'item', item, key: item.key })
     }
     return out
-  }, [feed, q, filter, range, params.category])
+  }, [feed.items])
 
   const page = usePageLayout('wide')
   const title = params.category ? categoryOf(params.category).label : 'Transactions'
@@ -118,7 +128,9 @@ export default function Transactions() {
         keyExtractor={(i) => i.key}
         getItemType={(i) => i.kind}
         contentContainerStyle={{ paddingHorizontal: page.pad, paddingBottom: 60 }}
-        ListEmptyComponent={<Empty title="Nothing here" body={q ? 'Try a different search.' : 'Forward your bank alerts or add a spend by hand.'} />}
+        onEndReached={feed.loadMore}
+        onEndReachedThreshold={0.6}
+        ListEmptyComponent={feed.loading ? null : <Empty title="Nothing here" body={q ? 'Try a different search.' : 'Forward your bank alerts or add a spend by hand.'} />}
         renderItem={({ item }) => (item.kind === 'day' ? <DayHeader at={item.at} /> : <FeedRow item={item.item} />)}
       />
       <RangePicker

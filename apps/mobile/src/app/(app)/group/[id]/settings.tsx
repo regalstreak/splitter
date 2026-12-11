@@ -9,7 +9,7 @@ import { addMember, leaveGroup } from '../../../../lib/actions.ts'
 import { api } from '../../../../lib/api.ts'
 import { useGroupSummary } from '../../../../lib/hub.tsx'
 import { useGroupStore } from '../../../../lib/stores.ts'
-import { useGroupData } from '../../../../lib/data.ts'
+import { useGroupSmall } from '../../../../lib/data.ts'
 import { useTheme } from '../../../../theme/index.tsx'
 import { Header, Screen, toast } from '../../../../ui/layout.tsx'
 import { Avatar, Button, Card, Divider, IconButton, Input, SectionHeader, Text, Toggle } from '../../../../ui/primitives.tsx'
@@ -37,7 +37,7 @@ const GroupSettings = ({ id }: { id: string }) => {
   const [editing, setEditing] = useState<string | null>(null)
   const [editVpa, setEditVpa] = useState('')
   const me = summary?.myMemberId
-  const info = useGroupData(id).info
+  const info = useGroupSmall(id).info
   if (!summary || !me) return <Header title="Settings" />
   // Mirrors the server rules (apps/server/src/authz.ts) so we never offer an action it would reject.
   const isCreator = info?.createdBy === me

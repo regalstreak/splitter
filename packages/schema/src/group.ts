@@ -1,4 +1,5 @@
 import type { Doc, Row } from './doc.ts'
+import { emptyLedger, ledgerAfterChange, type Ledger } from './ledger.ts'
 
 /**
  * Group data (scope `g:<groupId>`): shared by every member of a group.
@@ -6,7 +7,7 @@ import type { Doc, Row } from './doc.ts'
  * which also drives the activity feed.
  *
  * Tables: info (one row, id = groupId), members, expenses (payers/shares embedded), settlements,
- * activity. `applyGroup` is the single definition of what a command does; the server runs it to
+ * activity, ledger (one row 'sum': running balances, see ledger.ts). `applyGroup` is the single definition of what a command does; the server runs it to
  * change stored rows and the app runs it to show unconfirmed changes instantly.
  */
 
@@ -138,8 +139,32 @@ const expenseBody = (e: ExpenseArgs) => ({
   shares: e.shares.map((s) => ({ memberId: s.memberId, amount: s.amount, weight: s.weight ?? null })),
 })
 
-/** Apply one group command. Never throws on unknown or stale input (validation happens before). */
+/** The expense / settlement a command changes (its balance effect is updated in the ledger). */
+const ledgerTarget = (name: string, a: Record<string, any>): { tbl: 'expenses' | 'settlements'; id: string } | null => {
+  if (typeof a?.id !== 'string') return null
+  if (name === 'v1.ExpenseAdded' || name === 'v1.ExpenseUpdated' || name === 'v1.ExpenseDeleted') return { tbl: 'expenses', id: a.id }
+  if (name === 'v1.SettlementRecorded' || name === 'v1.SettlementDeleted') return { tbl: 'settlements', id: a.id }
+  return null
+}
+
+/**
+ * Apply one group command: its rows, then the running balances. Never throws on unknown or stale
+ * input (validation happens before). Reads only the rows listed by needsOf().
+ */
 export const applyGroup = (d: Doc, name: string, a: Record<string, any>) => {
+  const target = ledgerTarget(name, a)
+  const before = target ? d.get(target.tbl, target.id) : undefined
+  applyGroupRows(d, name, a)
+  if (name === 'v1.GroupCreated' && !d.get('ledger', 'sum')) d.put('ledger', 'sum', emptyLedger(a.at))
+  // no ledger yet (a group from before running totals): the server builds it before applying
+  const L = d.get<Ledger>('ledger', 'sum')
+  if (!L) return
+  let next = target ? ledgerAfterChange(L, target.tbl, before, d.get(target.tbl, target.id)) : L
+  if (typeof a.at === 'number' && a.at > next.lastAt) next = { ...next, lastAt: a.at }
+  if (next !== L) d.put('ledger', 'sum', next)
+}
+
+const applyGroupRows = (d: Doc, name: string, a: Record<string, any>) => {
   switch (name) {
     case 'v1.GroupCreated': {
       d.put('info', a.groupId, {

@@ -62,7 +62,7 @@ import { storeClient } from './store-client.ts'
 import { ingestEmail, notifyTxn, type InboxTxn } from './ingest.ts'
 import { decrypt, encrypt, newInboundToken, randomToken, verifyPkce } from './security.ts'
 import { syncStub } from './sync.ts'
-import { authStateOf, commit, currentVersion, rowsSince } from './scopes.ts'
+import { authStateOf, backfillLedgers, commit, currentVersion, rowsPage, rowsSince } from './scopes.ts'
 import { notifyGroupActivity } from './group-notify.ts'
 import { groupScope, parseScope, userScope, type Command } from '@splitter/schema'
 
@@ -696,6 +696,69 @@ app.get('/v2/sync', auth, async (c) => {
   return c.json({ scopes: out, groups: [...memberOf] })
 })
 
+/**
+ * POST /v2/sync { scopes: [{ scope, since, after? }] } → rows changed since each version, paged.
+ * At most SYNC_PAGE rows per response across all scopes; a scope with more left returns
+ * `more: true` and a `cursor` to pass back as `after` (keeping the same `since`). `version` is only
+ * final when `more` is not set. A years-old account downloads in pages instead of one huge reply.
+ */
+const SYNC_PAGE = 2000
+app.post('/v2/sync', auth, bodyLimit({ maxSize: 256 * 1024 }), async (c) => {
+  const userId = c.get('userId')
+  const b = await body<{ scopes: { scope: string; since?: number; after?: { v: number; tbl: string; id: string } | null }[] }>(c)
+  const wanted = (Array.isArray(b.scopes) ? b.scopes : [])
+    .filter((x) => x && typeof x.scope === 'string' && parseScope(x.scope))
+    .slice(0, 200)
+    .map((x) => ({
+      scope: x.scope,
+      since: Number.isSafeInteger(x.since) && x.since! > 0 ? x.since! : 0,
+      after:
+        x.after && Number.isSafeInteger(x.after.v) && typeof x.after.tbl === 'string' && typeof x.after.id === 'string' ? { v: x.after.v, tbl: x.after.tbl, id: x.after.id } : null,
+    }))
+  const memberOf = new Set(
+    (await c.env.DB.prepare('SELECT group_id FROM group_members WHERE user_id = ?').bind(userId).all<{ group_id: string }>()).results.map((r) => r.group_id),
+  )
+  const allowed = (scope: string) => {
+    const p = parseScope(scope)!
+    return p.kind === 'user' ? p.id === userId : memberOf.has(p.id)
+  }
+  const versions = new Map<string, number>()
+  const ok = wanted.filter((w) => allowed(w.scope)).map((w) => w.scope)
+  for (let i = 0; i < ok.length; i += 90) {
+    const part = ok.slice(i, i + 90)
+    const r = await c.env.DB.prepare(`SELECT scope, MAX(version) AS v FROM scope_versions WHERE scope IN (${part.map(() => '?').join(',')}) GROUP BY scope`)
+      .bind(...part)
+      .all<{ scope: string; v: number }>()
+    for (const x of r.results) versions.set(x.scope, x.v)
+  }
+  type Out = { version: number; rows?: { tbl: string; id: string; data: unknown }[]; more?: true; cursor?: { v: number; tbl: string; id: string }; reset?: true; denied?: true }
+  const out: Record<string, Out> = {}
+  let budget = SYNC_PAGE
+  for (const w of wanted) {
+    if (!allowed(w.scope)) {
+      out[w.scope] = { version: 0, denied: true }
+      continue
+    }
+    const current = versions.get(w.scope) ?? 0
+    if (current === w.since && !w.after) {
+      out[w.scope] = { version: current }
+      continue
+    }
+    if (budget <= 0) continue // not this time: the client asks again
+    // a client ahead of the server (data was reset) starts over
+    const reset = w.since > current
+    const page = await rowsPage(c.env, w.scope, reset ? 0 : w.since, reset ? null : w.after, budget)
+    budget -= page.rows.length
+    out[w.scope] = {
+      version: page.version,
+      rows: page.rows.map((r) => ({ tbl: r.tbl, id: r.id, data: r.data === null ? null : JSON.parse(r.data) })),
+      ...(reset ? { reset: true as const } : {}),
+      ...(page.more && page.cursor ? { more: true as const, cursor: page.cursor } : {}),
+    }
+  }
+  return c.json({ scopes: out, groups: [...memberOf] })
+})
+
 /** POST /v2/commands { scope, commands: [{ id, name, args }] } → per-command result + new version. */
 app.post('/v2/commands', auth, bodyLimit({ maxSize: 1024 * 1024 }), async (c) => {
   const userId = c.get('userId')
@@ -736,6 +799,15 @@ app.get('/v2/version/:scope', auth, async (c) => {
  * Replays each store's LiveStore event history (from its sync Durable Object) into its D1 scope.
  * Skips scopes that already have data unless force=1. Header: x-admin-secret.
  */
+/** POST /admin/backfill-ledgers?offset=0&limit=50 — running balances for groups that predate them. */
+app.post('/admin/backfill-ledgers', async (c) => {
+  const secret = c.env.ADMIN_SECRET
+  if (!secret || c.req.header('x-admin-secret') !== secret) return c.json({ error: 'Not found' }, 404)
+  const offset = Number(c.req.query('offset') ?? 0) || 0
+  const limit = Math.min(Number(c.req.query('limit') ?? 50) || 50, 100)
+  return c.json(await backfillLedgers(c.env, offset, limit))
+})
+
 app.post('/admin/migrate', async (c) => {
   const secret = c.env.ADMIN_SECRET
   if (!secret || c.req.header('x-admin-secret') !== secret) return c.json({ error: 'Not found' }, 404)

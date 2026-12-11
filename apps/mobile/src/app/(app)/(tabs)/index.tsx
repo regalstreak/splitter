@@ -11,7 +11,6 @@ import { useOnline } from "../../../lib/api.ts";
 import {
   monthKey,
   monthLabel,
-  monthRange,
   shiftMonth,
   startOfDay,
 } from "../../../lib/dates.ts";
@@ -21,8 +20,8 @@ import {
   useBalanceTotals,
   useBudgets,
   useProfile,
-  useFeed,
   useMonthSpend,
+  useOldestAt,
 } from "../../../lib/spend.ts";
 import { useUserStore } from "../../../lib/stores.ts";
 import { fonts, radius, useTheme } from "../../../theme/index.tsx";
@@ -108,7 +107,7 @@ export default function Home() {
   const spend = useMonthSpend(month);
   const budgets = useBudgets();
   const prev = useMonthSpend(shiftMonth(month, -1));
-  const feed = useFeed();
+  const oldestAt = useOldestAt();
   const groupCount = useHub((s) => Object.keys(s.groups).length);
   const online = useOnline((s) => s.online);
   const hide = usePrefs((s) => s.hideAmounts);
@@ -141,15 +140,14 @@ export default function Home() {
       : `${Math.abs(pct)}% ${pct > 0 ? "more" : "less"} than ${when}`;
   }, [spend.total, prev.byDay, month, isCurrent]);
 
-  const monthFeed = useMemo(() => {
-    const { start, end } = monthRange(month);
-    return feed.filter((i) => i.at >= start && i.at < end);
-  }, [feed, month]);
+  // this month's rows are already read for the totals (one month, not the whole history)
+  const monthFeed = spend.all;
+  const hasAny = oldestAt !== null && oldestAt !== undefined;
 
   const rows = useMemo(() => {
     const out: (
       | { kind: "day"; at: number; key: string }
-      | { kind: "item"; item: (typeof feed)[number]; key: string }
+      | { kind: "item"; item: (typeof monthFeed)[number]; key: string }
     )[] = [];
     let last = -1;
     for (const item of monthFeed) {
@@ -183,7 +181,7 @@ export default function Home() {
       },
     ];
   }, [spend.categories, maxRows]);
-  const oldest = feed.length ? monthKey(feed[feed.length - 1]!.at) : thisMonth;
+  const oldest = hasAny ? monthKey(oldestAt!) : thisMonth;
   const go = (delta: number) => {
     setMonth((m) => shiftMonth(m, delta));
   };
@@ -487,12 +485,12 @@ export default function Home() {
           {asideShown ? null : summary}
 
           {/* every transaction, newest first */}
-          {feed.length > 0 && monthFeed.length === 0 ? (
+          {spend.loading || oldestAt === undefined ? null : hasAny && monthFeed.length === 0 ? (
             <Empty
               title={`Nothing in ${monthName}`}
               body="No spends or group bills this month."
             />
-          ) : feed.length === 0 ? (
+          ) : !hasAny ? (
             <Empty
               title="No spends yet"
               body="Connect your mail and card and UPI spends show up here on their own. Or add one by hand."
