@@ -1,12 +1,68 @@
-# Splitter
+<p align="center">
+  <a href="https://gosplitter.com"><img src="docs/readme/banner.jpg" alt="Splitter: split it from the bank alert" width="100%"></a>
+</p>
+
+<p align="center">
+  <a href="https://gosplitter.com"><img alt="Open the web app" src="https://img.shields.io/badge/Open%20the%20web%20app-gosplitter.com-8FB6FF?style=for-the-badge&logo=googlechrome&logoColor=0a1630&labelColor=ffffff"></a>
+  <a href="https://github.com/regalstreak/splitter/releases/latest/download/splitter.apk"><img alt="Download for Android" src="https://img.shields.io/badge/Download-Android%20APK-8FB6FF?style=for-the-badge&logo=android&logoColor=0a1630&labelColor=ffffff"></a>
+  <img alt="iOS on TestFlight soon" src="https://img.shields.io/badge/iOS-TestFlight%20soon-2a2a2e?style=for-the-badge&logo=apple&logoColor=white&labelColor=0c0c0e">
+</p>
+
+<p align="center">
+  <a href="https://github.com/regalstreak/splitter/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/regalstreak/splitter?style=flat-square&color=8FB6FF&labelColor=0c0c0e&label=release"></a>
+  <a href="https://github.com/regalstreak/splitter/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/regalstreak/splitter/total?style=flat-square&color=8FB6FF&labelColor=0c0c0e"></a>
+  <a href="https://github.com/regalstreak/splitter/commits/main"><img alt="Last commit" src="https://img.shields.io/github/last-commit/regalstreak/splitter?style=flat-square&color=8FB6FF&labelColor=0c0c0e"></a>
+  <a href="https://github.com/regalstreak/splitter/commits/main"><img alt="Commit activity" src="https://img.shields.io/github/commit-activity/m/regalstreak/splitter?style=flat-square&color=8FB6FF&labelColor=0c0c0e"></a>
+  <img alt="Expo SDK 54" src="https://img.shields.io/badge/Expo-SDK%2054-8FB6FF?style=flat-square&logo=expo&logoColor=white&labelColor=0c0c0e">
+  <img alt="Cloudflare Workers" src="https://img.shields.io/badge/Cloudflare-Workers-8FB6FF?style=flat-square&logo=cloudflare&logoColor=white&labelColor=0c0c0e">
+</p>
+
+<h3 align="center">Bills with friends and your own spending, in one app.</h3>
+
+<p align="center">
+  Card and UPI alerts become transactions on their own. When a new spend comes in, one notification<br>
+  lets you <b>Split with &lt;group&gt;</b> without opening the app. Works offline, syncs everywhere.
+</p>
+
+<p align="center">
+  <img src="docs/readme/screens.jpg" alt="Splitter screens: your month, split from the notification, groups, settle up, budgets, bank alerts" width="100%">
+</p>
+
+<details>
+<summary><b>More screens</b></summary>
+<br>
+<p align="center">
+  <img src="docs/readme/txns.jpg" alt="Transactions" width="30%">
+  <img src="docs/readme/expense.jpg" alt="Add expense" width="30%">
+  <img src="docs/readme/groups.jpg" alt="Groups and people" width="30%">
+</p>
+</details>
+
+## Get it
+
+| | |
+|---|---|
+| **Web** | [gosplitter.com](https://gosplitter.com). Works on any phone or computer; add it to your home screen. |
+| **Android** | [Download the APK](https://github.com/regalstreak/splitter/releases/latest/download/splitter.apk) from the [latest release](https://github.com/regalstreak/splitter/releases/latest). Play Store listing coming. |
+| **iPhone** | TestFlight coming soon. Until then, use the web app. |
+
+The apps update themselves over the air (EAS Update), so you only reinstall for native changes.
+
+## What's new
+
+- **0.1.0** · Android and web builds on GitHub, over-the-air updates
+- Invite links survive sign-up: new people land on *Join &lt;group&gt;* and are added after signing in
+- Split-from-notification prompt that shows what the notification looks like before asking
+- Forwarding setup checks itself off step by step, and can start over with a new address
+- Android Chrome sync fixes (background tabs, sign-out, joining a group)
+
+## Under the hood
 
 Splitwise-style bill splitting + automatic spend tracking for India, offline-first.
-Bank/card alert emails become transactions; new spends arrive as a push notification with a
-one-tap **“Split with &lt;group&gt;”** action.
 
-- **iOS + Android** — Expo SDK 54 (React Native 0.81, New Architecture), dark UI (see Design)
-- **Offline-first sync** — [LiveStore](https://livestore.dev) (event-sourced SQLite on device) syncing through **Cloudflare Durable Objects**
-- **Server** — one Cloudflare Worker: sync backend, auth, Gmail ingestion, inbound email, push, cron
+- **iOS + Android + web**: Expo SDK 54 (React Native 0.81, New Architecture), dark UI (see Design)
+- **Offline-first sync**: [LiveStore](https://livestore.dev) (event-sourced SQLite on device) syncing through **Cloudflare Durable Objects**
+- **Server**: one Cloudflare Worker for sync, auth, Gmail ingestion, inbound email, push and cron
 - **Free to run** on the Cloudflare Workers free plan at friends-and-family scale
 
 ## Features
