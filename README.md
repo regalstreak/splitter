@@ -1,19 +1,17 @@
 <p align="center">
-  <a href="https://gosplitter.com"><img src="docs/readme/banner.jpg" alt="Splitter: split it from the bank alert" width="100%"></a>
+  <a href="https://gosplitter.com"><img src="docs/readme/banner.jpg" alt="Splitter: split bills, track spending" width="100%"></a>
 </p>
 
 <p align="center">
-  <a href="https://gosplitter.com"><img alt="Open the web app" src="https://img.shields.io/badge/Open%20the%20web%20app-gosplitter.com-8FB6FF?style=for-the-badge&logo=googlechrome&logoColor=0a1630&labelColor=ffffff"></a>
-  <a href="https://github.com/regalstreak/splitter/releases/latest/download/splitter.apk"><img alt="Download for Android" src="https://img.shields.io/badge/Download-Android%20APK-8FB6FF?style=for-the-badge&logo=android&logoColor=0a1630&labelColor=ffffff"></a>
-  <img alt="iOS on TestFlight soon" src="https://img.shields.io/badge/iOS-TestFlight%20soon-2a2a2e?style=for-the-badge&logo=apple&logoColor=white&labelColor=0c0c0e">
+  <a href="https://gosplitter.com"><img src="docs/readme/btn-web.png" alt="Open the web app" height="44"></a>&nbsp;
+  <a href="https://github.com/regalstreak/splitter/releases/latest/download/splitter.apk"><img src="docs/readme/btn-android.png" alt="Download for Android" height="44"></a>&nbsp;
+  <img src="docs/readme/btn-ios.png" alt="iPhone: TestFlight soon" height="44">&nbsp;
+  <a href="#ai-assistants-mcp"><img src="docs/readme/btn-mcp.png" alt="Connect your AI assistant (MCP)" height="44"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/regalstreak/splitter/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/regalstreak/splitter?style=flat-square&color=8FB6FF&labelColor=0c0c0e&label=release"></a>
-  <a href="https://github.com/regalstreak/splitter/commits/main"><img alt="Last commit" src="https://img.shields.io/github/last-commit/regalstreak/splitter?style=flat-square&color=8FB6FF&labelColor=0c0c0e"></a>
-  <a href="https://github.com/regalstreak/splitter/commits/main"><img alt="Commit activity" src="https://img.shields.io/github/commit-activity/m/regalstreak/splitter?style=flat-square&color=8FB6FF&labelColor=0c0c0e"></a>
-  <img alt="Expo SDK 54" src="https://img.shields.io/badge/Expo-SDK%2054-8FB6FF?style=flat-square&logo=expo&logoColor=white&labelColor=0c0c0e">
-  <img alt="Cloudflare Workers" src="https://img.shields.io/badge/Cloudflare-Workers-8FB6FF?style=flat-square&logo=cloudflare&logoColor=white&labelColor=0c0c0e">
+  <a href="https://github.com/regalstreak/splitter/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/regalstreak/splitter?style=flat&color=8FB6FF&labelColor=1c1c20&label=release"></a>
+  <a href="https://github.com/regalstreak/splitter/commits/main"><img alt="Commit activity" src="https://img.shields.io/github/commit-activity/m/regalstreak/splitter?style=flat&color=8FB6FF&labelColor=1c1c20"></a>
 </p>
 
 <h3 align="center">Bills with friends and your own spending, in one app.</h3>
@@ -44,6 +42,7 @@
 | **Web** | [gosplitter.com](https://gosplitter.com). Works on any phone or computer; add it to your home screen. |
 | **Android** | [Download the APK](https://github.com/regalstreak/splitter/releases/latest/download/splitter.apk) from the [latest release](https://github.com/regalstreak/splitter/releases/latest). Play Store listing coming. |
 | **iPhone** | TestFlight coming soon. Until then, use the web app. |
+| **AI assistants** | Connect Claude, ChatGPT, Cursor or any MCP client to your account: add `https://api.gosplitter.com/mcp` as a custom connector, sign in and approve. It can read your groups and spends and add expenses for you. [More](#ai-assistants-mcp) |
 
 The apps update themselves over the air (EAS Update), so you only reinstall for native changes.
 
@@ -130,7 +129,8 @@ Download size (brotli): app 1.2 MB, LiveStore workers 0.7 MB, SQLite wasm 0.25 M
 ## AI assistants (MCP)
 
 Anyone can connect their own assistant (Claude, ChatGPT, Cursor, any MCP client) to their own
-account: add `https://<your domain>/mcp` as a custom connector, sign in when it asks, and approve.
+account: add **`https://api.gosplitter.com/mcp`** (or `https://<your domain>/mcp` on your own deployment) as a custom
+connector, sign in when it asks, and approve.
 The address is shown in the app under You → AI assistants, which also lists connections with
 Disconnect.
 
