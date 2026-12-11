@@ -41,11 +41,11 @@
 | | |
 |---|---|
 | **Web** | [gosplitter.com](https://gosplitter.com). Works on any phone or computer; add it to your home screen. |
-| **Android** | [Download the APK](https://github.com/regalstreak/splitter/releases/latest/download/splitter.apk) from the [latest release](https://github.com/regalstreak/splitter/releases/latest). Play Store listing coming. |
+| **Android** | [Download the APK](https://github.com/regalstreak/splitter/releases/latest/download/splitter.apk) from the [latest release](https://github.com/regalstreak/splitter/releases/latest). Or get automatic updates through [Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/regalstreak/splitter) (one tap adds it). Orion Store listing pending; Play Store coming. |
 | **iPhone** | TestFlight coming soon. Until then, use the web app. |
 | **AI assistants** | Connect Claude, ChatGPT, Cursor or any MCP client to your account: add `https://api.gosplitter.com/mcp` as a custom connector, sign in and approve. It can read your groups and spends and add expenses for you. [More](#ai-assistants-mcp) |
 
-The apps update themselves over the air (EAS Update), so you only reinstall for native changes.
+The apps update themselves over the air (EAS Update), so you only reinstall for native changes. Your version is under **Me → App**, with a button to check for updates; when a new APK is out, it shows there with a download link.
 
 ## What's new
 
