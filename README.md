@@ -10,7 +10,6 @@
 
 <p align="center">
   <a href="https://github.com/regalstreak/splitter/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/regalstreak/splitter?style=flat-square&color=8FB6FF&labelColor=0c0c0e&label=release"></a>
-  <a href="https://github.com/regalstreak/splitter/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/regalstreak/splitter/total?style=flat-square&color=8FB6FF&labelColor=0c0c0e"></a>
   <a href="https://github.com/regalstreak/splitter/commits/main"><img alt="Last commit" src="https://img.shields.io/github/last-commit/regalstreak/splitter?style=flat-square&color=8FB6FF&labelColor=0c0c0e"></a>
   <a href="https://github.com/regalstreak/splitter/commits/main"><img alt="Commit activity" src="https://img.shields.io/github/commit-activity/m/regalstreak/splitter?style=flat-square&color=8FB6FF&labelColor=0c0c0e"></a>
   <img alt="Expo SDK 54" src="https://img.shields.io/badge/Expo-SDK%2054-8FB6FF?style=flat-square&logo=expo&logoColor=white&labelColor=0c0c0e">
