@@ -1,3 +1,3 @@
 # pcre, case-insensitive. Accept only well-formed Splitter inbound addresses.
-/^t[_-][a-z0-9]{20}@in\.gosplitter\.com$/   OK
-/@in\.gosplitter\.com$/                       REJECT 5.1.1 No such recipient
+/^t[_-][a-z0-9]{20}@inbox\.gosplitter\.com$/   OK
+/@inbox\.gosplitter\.com$/                       REJECT 5.1.1 No such recipient

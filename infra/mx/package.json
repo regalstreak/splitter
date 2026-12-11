@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Postfix pipe that authenticates inbound mail for in.gosplitter.com and posts it to the Worker",
+  "description": "Postfix pipe that authenticates inbound mail for inbox.gosplitter.com and posts it to the Worker",
   "scripts": {
     "test": "node --test test/*.test.mjs"
   },

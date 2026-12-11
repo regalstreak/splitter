@@ -1,4 +1,4 @@
-# mx.gosplitter.com: inbound mail for `in.gosplitter.com`
+# mx.gosplitter.com: inbound mail for `inbox.gosplitter.com`
 
 Cloudflare Email Routing enforces the sender's DMARC policy and **rejects** forwarded bank alerts
 whose DKIM breaks in transit (HDFC, ICICI, Axis all publish `p=reject`). Workers can't listen on
@@ -14,7 +14,7 @@ Gmail/Outlook filter forward ──SMTP──▶ Postfix (mx.gosplitter.com:25, 
              forwarder recorded dmarc=pass for the same From domain.
 ```
 
-Postfix only accepts `t_<20 [a-z0-9]>@in.gosplitter.com`, never relays or sends, and drops instead of
+Postfix only accepts `t_<20 [a-z0-9]>@inbox.gosplitter.com`, never relays or sends, and drops instead of
 bouncing. The pipe only reports; every trust decision is in the Worker (tested in
 `apps/server/test/inbound-mx.test.ts` against real mailauth with forged, re-sealed and tampered mail).
 

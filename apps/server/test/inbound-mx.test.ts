@@ -128,7 +128,7 @@ describe('MX → Worker request signing', () => {
   const body = new TextEncoder().encode('From: a@b.c\r\n\r\nhi').buffer as ArrayBuffer
   const summary = { v: 1, dmarc: null, dkim: [], arc: { result: 'none', i: 0, sealer: null, aar: null } }
   const req = (over: Record<string, string> = {}, b: ArrayBuffer = body, ts = String(Date.now())) => {
-    const rcpt = 't_abcdefghij0123456789@in.gosplitter.com'
+    const rcpt = 't_abcdefghij0123456789@inbox.gosplitter.com'
     const auth = Buffer.from(JSON.stringify(summary)).toString('base64url')
     const h: Record<string, string> = { 'x-mx-timestamp': ts, 'x-mx-rcpt': rcpt, 'x-mx-auth': auth, 'x-mx-signature': sign(secret, ts, rcpt, auth, Buffer.from(body)), ...over }
     return [new Headers(h), b] as const
@@ -136,12 +136,12 @@ describe('MX → Worker request signing', () => {
 
   it('accepts a correctly signed request (pipe.mjs and the Worker agree)', async () => {
     const v = await verifyMxRequest(secret, ...req())
-    expect(v?.rcpt).toBe('t_abcdefghij0123456789@in.gosplitter.com')
+    expect(v?.rcpt).toBe('t_abcdefghij0123456789@inbox.gosplitter.com')
     expect(v?.summary).toEqual(summary)
   })
   it('rejects a changed body, recipient, summary or signature', async () => {
     expect(await verifyMxRequest(secret, ...req({}, new TextEncoder().encode('From: a@b.c\r\n\r\nHI').buffer as ArrayBuffer))).toBeNull()
-    expect(await verifyMxRequest(secret, ...req({ 'x-mx-rcpt': 't_zzzzzzzzzz0123456789@in.gosplitter.com' }))).toBeNull()
+    expect(await verifyMxRequest(secret, ...req({ 'x-mx-rcpt': 't_zzzzzzzzzz0123456789@inbox.gosplitter.com' }))).toBeNull()
     expect(await verifyMxRequest(secret, ...req({ 'x-mx-auth': Buffer.from(JSON.stringify({ ...summary, dmarc: { result: 'pass', from: 'b.c' } })).toString('base64url') }))).toBeNull()
     expect(await verifyMxRequest(secret, ...req({ 'x-mx-signature': '0'.repeat(64) }))).toBeNull()
   })
@@ -154,10 +154,10 @@ describe('MX → Worker request signing', () => {
 
 describe('inbound addresses', () => {
   it('parses t_<token>@ on any of our domains', () => {
-    expect(inboundToken('t_abcdefghij0123456789@in.gosplitter.com')).toBe('abcdefghij0123456789')
+    expect(inboundToken('t_abcdefghij0123456789@inbox.gosplitter.com')).toBe('abcdefghij0123456789')
     expect(inboundToken('T-ABCDEFGHIJ0123456789@gosplitter.com')).toBe('abcdefghij0123456789')
-    expect(inboundToken('abcdefghij0123456789@in.gosplitter.com')).toBe('abcdefghij0123456789')
-    expect(inboundToken('x_abcdefghij0123456789@in.gosplitter.com')).toBeNull()
-    expect(inboundToken('t_short@in.gosplitter.com')).toBeNull()
+    expect(inboundToken('abcdefghij0123456789@inbox.gosplitter.com')).toBe('abcdefghij0123456789')
+    expect(inboundToken('x_abcdefghij0123456789@inbox.gosplitter.com')).toBeNull()
+    expect(inboundToken('t_short@inbox.gosplitter.com')).toBeNull()
   })
 })

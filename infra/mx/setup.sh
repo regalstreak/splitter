@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Install / update the in.gosplitter.com MX on an Ubuntu host. Idempotent; run as root from this
+# Install / update the inbox.gosplitter.com MX on an Ubuntu host. Idempotent; run as root from this
 # directory:   sudo ./setup.sh
 #
-# Needs DNS first:  A mx.gosplitter.com -> this host (not proxied), MX in.gosplitter.com -> mx.gosplitter.com
+# Needs DNS first:  A mx.gosplitter.com -> this host (not proxied), MX inbox.gosplitter.com -> mx.gosplitter.com
 # and TCP 25 open in the cloud firewall + iptables.
 set -euo pipefail
 cd "$(dirname "$0")"

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Postfix pipe(8) delivery agent for in.gosplitter.com.
+ * Postfix pipe(8) delivery agent for inbox.gosplitter.com.
  *
  *   argv: ip=<client_address> helo=<client_helo> sender=<sender> rcpt=<recipient>
  *         (key=value so an empty HELO or null sender can't shift positions)
