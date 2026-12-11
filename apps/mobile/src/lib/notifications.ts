@@ -42,15 +42,15 @@ export const registerCategories = async (groups: { id: string; name: string }[])
   }
 }
 
-export const ensureAndroidChannel = () =>
-  Platform.OS === 'android'
-    ? Notifications.setNotificationChannelAsync('transactions', {
-        name: 'Transactions',
-        importance: Notifications.AndroidImportance.HIGH,
-        vibrationPattern: [0, 120, 80, 120],
-        lightColor: '#C8F560',
-      })
-    : Promise.resolve(null)
+export const ensureAndroidChannel = async () => {
+  if (Platform.OS !== 'android') return
+  await Notifications.setNotificationChannelAsync('transactions', {
+    name: 'Transactions',
+    importance: Notifications.AndroidImportance.HIGH,
+    vibrationPattern: [0, 120, 80, 120],
+    lightColor: '#C8F560',
+  })
+}
 
 export type PushRegistration = { status: 'granted' | 'denied' | 'undetermined'; token?: string; reason?: string }
 
@@ -103,8 +103,14 @@ const authoritativeTxn = async (hint: InboxTxn): Promise<InboxTxn | null> => {
   }
 }
 
+type GroupPayload = { type: 'group'; groupId: string; recordId?: string }
+
 const handleResponse = async (response: Notifications.NotificationResponse) => {
-  const data = response.notification.request.content.data as unknown as TxnPayload | undefined
+  const data = response.notification.request.content.data as unknown as TxnPayload | GroupPayload | undefined
+  if (data?.type === 'group') {
+    if (typeof data.groupId === 'string' && /^[A-Za-z0-9_-]{4,40}$/.test(data.groupId)) navigate(`/group/${data.groupId}`)
+    return
+  }
   if (data?.type !== 'txn' || !data.txn) return
   const txn = await authoritativeTxn(data.txn)
   if (!txn) {

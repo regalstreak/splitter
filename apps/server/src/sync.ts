@@ -5,6 +5,7 @@ import { parseStoreId } from '@splitter/schema/ids'
 import { authenticate, rateLimit } from './auth.ts'
 import { applyOps, authorizeGroupPush, ForbiddenEvent, loadGroupState } from './authz.ts'
 import { ensureGroupAccess, isGroupMember } from './db.ts'
+import { notifyGroupActivity } from './group-notify.ts'
 import type { Env } from './env.ts'
 import { verifyInternalSyncToken } from './security.ts'
 
@@ -59,9 +60,12 @@ const Base = makeDurableObject({
       const state = await loadGroupState(env.DB, parsed.id)
       const { ops } = authorizeGroupPush(state, message.batch as never, userId)
       await applyOps(env.DB, parsed.id, ops)
+      // tell the other people involved; off the sync path so a slow push service never delays sync
+      const live = liveStates.get(env.SYNC_BACKEND_DO.idFromName(storeId).toString())
+      const notify = notifyGroupActivity(env, parsed.id, userId, message.batch as never, state).catch((e) => console.error('group notify failed', e))
+      live?.waitUntil?.(notify)
       const revoked = ops.flatMap((o) => (o.type === 'revokeAccess' ? [o.userId] : []))
       if (revoked.length) {
-        const live = liveStates.get(env.SYNC_BACKEND_DO.idFromName(storeId).toString())
         if (live) for (const u of revoked) kickSockets(live, u)
       }
     } catch (e) {
