@@ -34,6 +34,8 @@ export type Env = {
   GOOGLE_CLIENT_SECRET?: string
   EXPO_ACCESS_TOKEN?: string
   RESEND_API_KEY?: string
+  /** HMAC secret shared with the mx.gosplitter.com pipe (infra/mx). /inbound/mail is closed without it. */
+  MX_INBOUND_SECRET?: string
   /**
    * Local development only. Never set this in production: it enables name-only test accounts,
    * simulated bank alerts, and returns login codes in API responses. Set it in `.dev.vars`.

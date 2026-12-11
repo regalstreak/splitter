@@ -1,0 +1,68 @@
+# Postfix for mx.gosplitter.com: receive-only MX for in.gosplitter.com.
+# Every accepted message goes to the splittermx pipe (pipe.mjs) and on to the Worker.
+# Nothing is ever sent out: Oracle Cloud blocks outbound :25 anyway, and bounces to forged
+# senders would be backscatter.
+
+compatibility_level = 3.6
+myhostname = mx.gosplitter.com
+myorigin = $myhostname
+mydestination = localhost
+mynetworks = 127.0.0.0/8
+inet_interfaces = all
+inet_protocols = ipv4
+smtpd_banner = $myhostname ESMTP
+biff = no
+append_dot_mydomain = no
+readme_directory = no
+alias_maps = hash:/etc/aliases
+alias_database = hash:/etc/aliases
+
+# --- what we accept ---------------------------------------------------------------------------
+relay_domains = in.gosplitter.com
+transport_maps = hash:/etc/postfix/transport
+# Only t_<20 [a-z0-9]>@in.gosplitter.com; everything else is refused during the SMTP dialogue.
+smtpd_recipient_restrictions =
+    reject_non_fqdn_recipient,
+    check_recipient_access pcre:/etc/postfix/recipient_access,
+    reject_unauth_destination
+smtpd_relay_restrictions = permit_mynetworks, reject_unauth_destination
+smtpd_helo_required = yes
+smtpd_helo_restrictions = reject_invalid_helo_hostname
+smtpd_sender_restrictions = reject_non_fqdn_sender
+smtpd_data_restrictions = reject_unauth_pipelining
+disable_vrfy_command = yes
+strict_rfc821_envelopes = yes
+message_size_limit = 900000
+smtpd_recipient_limit = 20
+
+# --- abuse limits -----------------------------------------------------------------------------
+smtpd_client_connection_count_limit = 20
+smtpd_client_connection_rate_limit = 120
+smtpd_client_message_rate_limit = 600
+smtpd_error_sleep_time = 1s
+smtpd_soft_error_limit = 5
+smtpd_hard_error_limit = 10
+anvil_rate_time_unit = 60s
+
+# --- TLS (inbound, opportunistic; Gmail always uses it) ---------------------------------------
+smtpd_tls_cert_file = /etc/letsencrypt/live/mx.gosplitter.com/fullchain.pem
+smtpd_tls_key_file = /etc/letsencrypt/live/mx.gosplitter.com/privkey.pem
+smtpd_tls_security_level = may
+smtpd_tls_protocols = >=TLSv1.2
+smtpd_tls_mandatory_protocols = >=TLSv1.2
+smtpd_tls_loglevel = 1
+smtpd_tls_received_header = yes
+smtpd_tls_session_cache_database = btree:${data_directory}/smtpd_scache
+tls_preempt_cipherlist = yes
+
+# --- never send mail out ----------------------------------------------------------------------
+default_transport = error:outbound mail disabled on this host
+relay_transport = error:outbound mail disabled on this host
+# Undeliverable mail is dropped after retries instead of bouncing to (likely forged) senders.
+maximal_queue_lifetime = 2d
+bounce_queue_lifetime = 0
+notify_classes =
+
+# --- the pipe ---------------------------------------------------------------------------------
+splittermx_destination_recipient_limit = 1
+splittermx_destination_concurrency_limit = 4

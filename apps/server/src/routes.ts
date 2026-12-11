@@ -52,7 +52,8 @@ import {
 } from './db.ts'
 import { isDev, type Env, webUrl } from './env.ts'
 import { backfill, decodeIdToken, exchangeCode, getProfile, GMAIL_SCOPE, gmailConnectEnabled, googleConfigured, revokeMailConnection, startWatch, syncHistory } from './gmail.ts'
-import { verifyPubSubRequest } from './inbound-auth.ts'
+import { isAuthenticViaMx, verifyMxRequest, verifyPubSubRequest } from './inbound-auth.ts'
+import { deliverInbound } from './inbound-mail.ts'
 import { consentInfo, decideConsent, listConnections, revokeAllConnections, startAuthorize } from './oauth.ts'
 import { registerPages } from './pages.ts'
 import { storeClient } from './store-client.ts'
@@ -74,7 +75,10 @@ app.use('*', (c, next) => {
   // sent by the web app on gosplitter.com because the two are the same site
   return cors({ origin: (o) => (allowed.includes(o) ? o : null), allowHeaders: ['authorization', 'content-type'], allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], credentials: true, maxAge: 600 })(c, next)
 })
-app.use('*', bodyLimit({ maxSize: 256 * 1024, onError: (c) => c.json({ error: 'Request too large' }, 413) }))
+const smallBodies = bodyLimit({ maxSize: 256 * 1024, onError: (c) => c.json({ error: 'Request too large' }, 413) })
+// Raw emails from our MX can be bigger (HTML alerts); the MX caps them at 900 KB.
+const mailBodies = bodyLimit({ maxSize: 1_000_000, onError: (c) => c.json({ error: 'Request too large' }, 413) })
+app.use('*', (c, next) => (c.req.path === '/inbound/mail' ? mailBodies(c, next) : smallBodies(c, next)))
 
 const publicUser = (u: UserRow, env: Env) => ({
   id: u.id,
@@ -555,6 +559,19 @@ app.post('/gmail/push', async (c) => {
   const conns = await getMailConnectionsByEmail(c.env, data.emailAddress)
   c.executionCtx.waitUntil(Promise.all(conns.map((conn) => syncHistory(c.env, conn.user_id, { notify: true }).catch((e) => console.error('push sync failed', e)))))
   return c.body(null, 204)
+})
+
+/**
+ * Inbound email from our own MX (infra/mx: Postfix → pipe.mjs). Body is the raw message; the MX's
+ * authentication summary rides in a signed header. Always 2xx once the signature checks out, so
+ * the MX never retries a message we chose to drop.
+ */
+app.post('/inbound/mail', async (c) => {
+  const raw = await c.req.arrayBuffer()
+  const verified = await verifyMxRequest(c.env.MX_INBOUND_SECRET, c.req.raw.headers, raw)
+  if (!verified) return c.text('forbidden', 403)
+  const outcome = await deliverInbound(c.env, verified.rcpt, raw, (from) => isAuthenticViaMx(verified.summary, from), 'mx')
+  return c.json({ outcome })
 })
 
 // ---- dev helpers ------------------------------------------------------------------------------

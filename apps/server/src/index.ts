@@ -1,14 +1,11 @@
 import { matchSyncRequest, type CfTypes } from '@livestore/sync-cf/cf-worker'
-import PostalMime from 'postal-mime'
-
-import { isBankSender } from '@splitter/core'
 
 import { cleanupAuth } from './auth.ts'
-import { getUserByInboundToken, listActiveMailConnections, updateMailConnection } from './db.ts'
+import { listActiveMailConnections, updateMailConnection } from './db.ts'
 import { configProblems, type Env } from './env.ts'
 import { isAuthenticFrom, trustedAuthResults } from './inbound-auth.ts'
 import { accessTokenFor, startWatch, syncHistory } from './gmail.ts'
-import { ingestEmail } from './ingest.ts'
+import { deliverInbound, INBOUND_MAX_BYTES } from './inbound-mail.ts'
 import { oauthProvider, purgeOAuth } from './oauth.ts'
 import { app as api } from './routes.ts'
 import { handleSync } from './sync.ts'
@@ -71,44 +68,9 @@ export default {
    * t_<token>@<INBOUND_EMAIL_DOMAIN>; works with any mail provider, no Gmail API needed.
    */
   async email(message: ForwardableEmailMessage, env: Env) {
-    const local = message.to.split('@')[0]!.toLowerCase()
-    const token = local.replace(/^t[_-]/, '')
-    // Unknown or malformed recipients are dropped silently (a bounce would let senders probe tokens).
-    if (!/^[a-z0-9]{20}$/.test(token)) return
-    const user = await getUserByInboundToken(env, token)
-    if (!user) return
-    if (message.rawSize > 2_000_000) return
-    const parsed = await PostalMime.parse(await new Response(message.raw).arrayBuffer())
-    const from = parsed.from?.address ?? ''
-    const subject = parsed.subject ?? ''
+    if (message.rawSize > INBOUND_MAX_BYTES) return
+    const raw = await new Response(message.raw).arrayBuffer()
     // Only trust the sender if Cloudflare authenticated it (DMARC/DKIM aligned with the From domain).
-    const auth = trustedAuthResults(parsed.headers)
-    if (!isAuthenticFrom(auth, from)) {
-      console.warn('inbound email rejected: unauthenticated sender', user.id, from.split('@')[1])
-      return
-    }
-    // Gmail forwarding verification: keep the code so the app can show it.
-    if (from.toLowerCase() === 'forwarding-noreply@google.com') {
-      const code = /#(\d{6,12})/.exec(subject)?.[1] ?? /confirmation code:\s*(\d+)/i.exec(parsed.text ?? '')?.[1] ?? ''
-      const link = /(https:\/\/mail(?:-settings)?\.google\.com\/mail\/[^\s"<>]+)/.exec(parsed.text ?? parsed.html ?? '')?.[1] ?? null
-      await env.DB.prepare('INSERT OR REPLACE INTO forwarding_codes (user_id, code, link, received_at) VALUES (?, ?, ?, ?)').bind(user.id, code, link, Date.now()).run()
-      return
-    }
-    // Only bank and card alert senders become transactions.
-    if (!isBankSender(from)) return
-    await ingestEmail(
-      env,
-      user.id,
-      {
-        messageId: parsed.messageId ?? `fwd-${crypto.randomUUID()}`,
-        from,
-        subject,
-        text: parsed.text ?? undefined,
-        html: parsed.html ?? undefined,
-        date: parsed.date ? Date.parse(parsed.date) : Date.now(),
-        source: 'forward',
-      },
-      { notify: true },
-    )
+    await deliverInbound(env, message.to, raw, (from, headers) => isAuthenticFrom(trustedAuthResults(headers), from), 'cloudflare')
   },
 } satisfies ExportedHandler<Env>

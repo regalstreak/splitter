@@ -1,0 +1,3 @@
+# Splitter inbound: one recipient per invocation (main.cf: splittermx_destination_recipient_limit = 1).
+splittermx unix  -       n       n       -       4       pipe
+  flags=q user=splitmx argv=/usr/bin/node /opt/splitter-mx/pipe.mjs ip=${client_address} helo=${client_helo} sender=${sender} rcpt=${recipient}

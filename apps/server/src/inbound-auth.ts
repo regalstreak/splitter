@@ -75,3 +75,84 @@ export const isAuthenticFrom = (results: AuthResults | null, fromAddress: string
   if (results.dmarc === 'pass') return !results.dmarcFrom || aligned(results.dmarcFrom, from)
   return results.dkimDomains.some((d) => aligned(d, from))
 }
+
+// ---- Inbound email (own MX: mx.gosplitter.com → POST /inbound/mail) -------------------------
+//
+// Cloudflare Email Routing rejects forwarded bank alerts whose DKIM broke in transit (HDFC etc.
+// publish p=reject). Our own MX accepts them, authenticates with mailauth and reports a summary,
+// HMAC-signed. Here we decide whether the From domain is genuine.
+
+export type MxAuthSummary = {
+  v: 1
+  /** Our own DMARC evaluation of the message as it reached the MX. */
+  dmarc: { result: string | null; from: string | null } | null
+  dkim: { d: string | null; result: string | null }[]
+  arc: {
+    result: string
+    i: number
+    /** d= of the newest ARC-Message-Signature, i.e. who sealed the last hop. */
+    sealer: string | null
+    /** What that sealer recorded when IT received the message (ARC-Authentication-Results). */
+    aar: { mta: string | null; dmarc: string | null; dmarcFrom: string | null } | null
+  }
+}
+
+/**
+ * Forwarders whose ARC seal we take as evidence of what they saw. Gmail seals with d=google.com,
+ * Outlook/Microsoft 365 with d=microsoft.com. Anyone can add ARC headers; only these domains'
+ * keys make the seal mean something.
+ */
+export const TRUSTED_ARC_SEALERS = ['google.com', 'microsoft.com']
+
+export const isAuthenticViaMx = (s: MxAuthSummary | null, fromAddress: string) => {
+  if (!s || s.v !== 1 || !fromAddress.includes('@')) return false
+  const from = domainOf(fromAddress)
+  // 1. Signature survived forwarding: our own DMARC passes for the From domain.
+  if (s.dmarc?.result === 'pass' && s.dmarc.from && aligned(s.dmarc.from, from)) return true
+  // 2. No DMARC record at all, but an aligned DKIM signature verifies.
+  if ((s.dmarc?.result === 'none' || !s.dmarc) && s.dkim.some((d) => d.result === 'pass' && d.d && aligned(d.d, from))) return true
+  // 3. Broke in forwarding: a valid ARC chain, sealed by a trusted forwarder, recording that DMARC
+  //    passed for this same From domain when the forwarder received it from the bank.
+  const { arc } = s
+  return (
+    arc.result === 'pass' &&
+    !!arc.sealer &&
+    TRUSTED_ARC_SEALERS.includes(arc.sealer.toLowerCase()) &&
+    arc.aar?.dmarc === 'pass' &&
+    !!arc.aar.dmarcFrom &&
+    aligned(arc.aar.dmarcFrom.toLowerCase(), from)
+  )
+}
+
+const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('')
+const fromHex = (s: string) => (/^[0-9a-f]{64}$/.test(s) ? new Uint8Array(s.match(/../g)!.map((h) => parseInt(h, 16))) : null)
+
+export const MX_MAX_SKEW_MS = 5 * 60_000
+
+/**
+ * Check the MX's HMAC over `${ts}\n${rcpt}\n${authB64}\n${sha256hex(body)}` and the timestamp.
+ * Returns the recipient and decoded summary, or null. Fails closed without a configured secret.
+ */
+export const verifyMxRequest = async (
+  secret: string | undefined,
+  headers: { get(name: string): string | null },
+  body: ArrayBuffer,
+  now = Date.now(),
+): Promise<{ rcpt: string; summary: MxAuthSummary } | null> => {
+  if (!secret || secret.length < 32) return null
+  const ts = headers.get('x-mx-timestamp') ?? ''
+  const rcpt = headers.get('x-mx-rcpt') ?? ''
+  const authB64 = headers.get('x-mx-auth') ?? ''
+  const sig = fromHex((headers.get('x-mx-signature') ?? '').toLowerCase())
+  if (!/^\d{13}$/.test(ts) || Math.abs(now - Number(ts)) > MX_MAX_SKEW_MS || !rcpt || !authB64 || !sig) return null
+  const bodyHash = hex(await crypto.subtle.digest('SHA-256', body))
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify'])
+  const ok = await crypto.subtle.verify('HMAC', key, sig, new TextEncoder().encode(`${ts}\n${rcpt}\n${authB64}\n${bodyHash}`))
+  if (!ok) return null
+  try {
+    const json = new TextDecoder().decode(Uint8Array.from(atob(authB64.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)))
+    return { rcpt, summary: JSON.parse(json) as MxAuthSummary }
+  } catch {
+    return null
+  }
+}
