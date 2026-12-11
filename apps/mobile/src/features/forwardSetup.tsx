@@ -215,11 +215,15 @@ export const ForwardSetup = ({ status, email, onChanged }: { status: MailStatus;
             Click <B>Add a forwarding address</B>, paste your Splitter address, then <B>Next</B> → <B>Proceed</B> → <B>OK</B>
           </Do>
           <Do>
+            Reload Gmail and open the forwarding settings again. Gmail doesn’t update that page by itself, so the new address and its verification box only show after a reload.
+          </Do>
+          <Do>
             Keep <B>Disable forwarding</B> selected on that page. That stops Gmail forwarding all your mail; the filter in step 4 forwards only bank alerts.
           </Do>
           {current === 1 ? (
             <Text variant="caption" tone="tertiary">
-              This step ticks itself off when Gmail’s confirmation email reaches Splitter.
+              This step ticks itself off when Gmail’s confirmation email reaches Splitter. If Gmail says <B>Invalid forwarding address</B>, the address isn’t
+              confirmed yet: pick <B>Disable forwarding</B>, save, and finish step 3 first.
             </Text>
           ) : null}
         </Step>
@@ -248,7 +252,8 @@ export const ForwardSetup = ({ status, email, onChanged }: { status: MailStatus;
             </>
           ) : (
             <Text variant="body" tone="tertiary">
-              Waiting for Gmail’s confirmation email…
+              Waiting for Gmail’s confirmation email… Nothing after a minute? Reload Gmail, open the forwarding settings and click <B>Resend email</B> next to
+              your Splitter address. If it isn’t listed there, add it again.
             </Text>
           )}
         </Step>
