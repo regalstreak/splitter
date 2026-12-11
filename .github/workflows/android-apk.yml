@@ -60,28 +60,39 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - name: Native change? (runtime fingerprint vs latest release)
+      - name: Gradle memory (lint runs out of metaspace with the defaults)
+        run: |
+          mkdir -p "$GRADLE_USER_HOME"
+          echo "org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=2g -Dfile.encoding=UTF-8" >> "$GRADLE_USER_HOME/gradle.properties"
+
+      - name: Native change? (runtime fingerprint vs this version's release)
         id: rt
         working-directory: apps/mobile
         run: |
           runtime() { npx expo-updates runtimeversion:resolve --platform android 2>/dev/null | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s).runtimeVersion))"; }
-          TAG=$(gh release view --json tagName --jq .tagName)
-          PREV=$(gh release download "$TAG" --pattern runtime.txt --output - 2>/dev/null || echo none)
-          NOW=$(runtime)
           VERSION=$(node -p "require('./app.json').expo.version")
-          echo "latest release $TAG ($PREV), this commit $NOW, app.json $VERSION"
-          if [ "$NOW" != "$PREV" ]; then
-            NEXT=$(node -p "const [a,b,c]='$VERSION'.split('.').map(Number); [a,b,c+1].join('.')")
-            node -e "const f='app.json',j=require('./'+f); j.expo.version='$NEXT'; require('fs').writeFileSync(f, JSON.stringify(j,null,2)+'\n')"
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git commit -qam "release: v$NEXT [skip ci]"
-            git pull -q --rebase origin main
-            git tag "v$NEXT"
-            git push -q origin HEAD:main "v$NEXT"
-            VERSION=$NEXT
-            NOW=$(runtime)
+          NOW=$(runtime)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! gh release view "v$VERSION" >/dev/null 2>&1; then
+            # this version was never released (first run, or a failed build after the bump): release it as is
+            echo "v$VERSION has no release yet; releasing it"
+            git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null || { git tag "v$VERSION"; git push -q origin "v$VERSION"; }
             echo "new=1" >> "$GITHUB_OUTPUT"
+          else
+            PREV=$(gh release download "v$VERSION" --pattern runtime.txt --output - 2>/dev/null || echo none)
+            echo "release v$VERSION runtime $PREV, this commit $NOW"
+            if [ "$NOW" != "$PREV" ]; then
+              NEXT=$(node -p "const [a,b,c]='$VERSION'.split('.').map(Number); [a,b,c+1].join('.')")
+              node -e "const f='app.json',j=require('./'+f); j.expo.version='$NEXT'; require('fs').writeFileSync(f, JSON.stringify(j,null,2)+'\\n')"
+              git commit -qam "release: v$NEXT [skip ci]"
+              git pull -q --rebase origin main
+              git tag "v$NEXT"
+              git push -q origin HEAD:main "v$NEXT"
+              VERSION=$NEXT
+              NOW=$(runtime)
+              echo "new=1" >> "$GITHUB_OUTPUT"
+            fi
           fi
           echo "$NOW" > /tmp/runtime.txt
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
@@ -108,7 +119,7 @@ jobs:
 
           This APK is rebuilt on every change: latest build from \`$SHA\`, $WHEN."
           if [ "${{ steps.rt.outputs.new }}" = "1" ]; then
-            gh release create "$TAG" /tmp/splitter.apk /tmp/splitter-$V.apk /tmp/runtime.txt --title "Splitter $V" --notes "$NOTES" --latest
+            gh release create "$TAG" --verify-tag /tmp/splitter.apk /tmp/splitter-$V.apk /tmp/runtime.txt --title "Splitter $V" --notes "$NOTES" --latest
           else
             gh release upload "$TAG" /tmp/splitter.apk /tmp/splitter-$V.apk /tmp/runtime.txt --clobber
             gh release edit "$TAG" --notes "$NOTES"
