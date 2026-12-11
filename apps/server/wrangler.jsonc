@@ -51,6 +51,7 @@
   // The Worker refuses to serve if PUBLIC_URL is not https outside dev mode.
   "vars": {
     "APP_SCHEME": "splitter",
+    "LIVESTORE_FROZEN": "1",
     "PUBLIC_URL": "https://api.gosplitter.com",
     "WEB_URL": "https://gosplitter.com",
     "WEB_ORIGINS": "https://gosplitter.com",

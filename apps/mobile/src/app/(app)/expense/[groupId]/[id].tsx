@@ -1,6 +1,4 @@
-import { queryDb } from '@livestore/livestore'
 import { categoryOf, formatMoney } from '@splitter/core'
-import { groupTables } from '@splitter/schema'
 import { router, useLocalSearchParams } from 'expo-router'
 import { Suspense, useMemo } from 'react'
 import { ActivityIndicator, Alert, View } from 'react-native'
@@ -10,6 +8,7 @@ import { deleteExpense } from '../../../../lib/actions.ts'
 import { dayLabel, time } from '../../../../lib/dates.ts'
 import { useGroupSummary } from '../../../../lib/hub.tsx'
 import { useGroupStore } from '../../../../lib/stores.ts'
+import { useGroupData } from '../../../../lib/data.ts'
 import { useTheme } from '../../../../theme/index.tsx'
 import { Header, Money, Screen, toast } from '../../../../ui/layout.tsx'
 import { rise } from '../../../../ui/motion.ts'
@@ -28,9 +27,10 @@ const ExpenseDetail = ({ groupId, id }: { groupId: string; id: string }) => {
   const t = useTheme()
   const store = useGroupStore(groupId)
   const summary = useGroupSummary(groupId)
-  const expense = store.useQuery(useMemo(() => queryDb(groupTables.expenses.where({ id }).first()), [id]))
-  const splits = store.useQuery(useMemo(() => queryDb(groupTables.splits.where({ expenseId: id })), [id]))
-  const info = store.useQuery(useMemo(() => queryDb(groupTables.info.first(), { label: 'expenseGroupInfo' }), []))
+  const data = useGroupData(groupId)
+  const expense = useMemo(() => data.expenses.find((e) => e.id === id), [data.expenses, id])
+  const splits = useMemo(() => data.splits.filter((s) => s.expenseId === id), [data.splits, id])
+  const info = data.info
   const me = summary?.myMemberId
   const members = summary?.members ?? []
   const nameOf = (mid: string) => (mid === me ? 'You' : (members.find((m) => m.id === mid)?.name ?? 'Someone'))

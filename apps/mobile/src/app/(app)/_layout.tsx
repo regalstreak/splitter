@@ -1,20 +1,21 @@
-import { userEvents, userTables } from '@splitter/schema'
-import { Effect, Fiber, Stream } from 'effect'
+import { userEvents } from '@splitter/schema'
 import * as LocalAuthentication from 'expo-local-authentication'
 import { Stack, type ErrorBoundaryProps } from 'expo-router'
 import { Suspense, useEffect, useState, type ReactNode } from 'react'
 import { ActivityIndicator, AppState, Platform, View } from 'react-native'
 
 import { reconcileRemovedGroups, syncHintsWithGroups } from '../../lib/actions.ts'
-import { api, useOnline } from '../../lib/api.ts'
-import { GroupsHub, myGroups$, useHub } from '../../lib/hub.tsx'
+import { api } from '../../lib/api.ts'
+import { commitUser, hydrateData, persistNow, syncNow, useData, userView } from '../../lib/data.ts'
+import { rescueOldChanges } from '../../lib/rescue'
+import { toast } from '../../ui/layout.tsx'
+import { GroupsHub, useHub, useMyGroups } from '../../lib/hub.tsx'
 import { NotifyPromptSheet, useAutoNotifyPrompt } from '../../features/notifyPrompt.tsx'
 import { useInboxPull } from '../../lib/inbox.ts'
 import { registerCategories, registerForPush, useNotificationRouting } from '../../lib/notifications'
 import { usePrefs } from '../../lib/prefs.ts'
 import { signOut } from '../../lib/auth.ts'
 import { useMe } from '../../lib/session.ts'
-import { useUserStore } from '../../lib/stores.ts'
 import { useTheme } from '../../theme/index.tsx'
 import { Mark } from '../../ui/art.tsx'
 import { DesktopShell, desktopRouteOptions, desktopScreenLayout, useDesktop } from '../../ui/desktop.tsx'
@@ -50,27 +51,60 @@ const Loading = () => {
   )
 }
 
-/** Everything that needs the user's LiveStore loaded. */
+/** Keeps my data in sync with the server while signed in. */
+const useDataSync = (userId: string) => {
+  useState(() => hydrateData(userId))
+  useEffect(() => {
+    let firstDone = false
+    const run = () =>
+      syncNow().then(() => {
+        if (firstDone) return
+        firstDone = true
+        // first launch on this account: fill in the profile from the account
+        if (userView().loaded && !userView().profile)
+          api
+            .me()
+            .then(({ user }) => {
+              if (!userView().profile) commitUser(userEvents.profileSet({ userId: user.id, name: user.name, upiVpa: user.upiVpa, email: user.email, currency: 'INR', at: Date.now() }))
+            })
+            .catch(() => {})
+        // changes stuck in the old sync engine on this phone are sent now (once)
+        rescueOldChanges(userId).catch((e) => console.warn('rescue failed', e))
+      })
+    run()
+    let active = AppState.currentState === 'active'
+    const sub = AppState.addEventListener('change', (s) => {
+      active = s === 'active'
+      if (active) run()
+      else persistNow()
+    })
+    const onHide = () => persistNow()
+    if (Platform.OS === 'web' && typeof window !== 'undefined') window.addEventListener('pagehide', onHide)
+    const timer = setInterval(() => active && run(), 10_000)
+    return () => {
+      sub.remove()
+      clearInterval(timer)
+      if (Platform.OS === 'web' && typeof window !== 'undefined') window.removeEventListener('pagehide', onHide)
+    }
+  }, [userId])
+  // a change the server refused is dropped; say so instead of failing silently
+  const rejected = useData((s) => s.rejected)
+  const [seen, setSeen] = useState(0)
+  useEffect(() => {
+    if (rejected.length > seen) {
+      const last = rejected[rejected.length - 1]!
+      toast(`Couldn’t save that change: ${last.error}`, 'alert-circle')
+      setSeen(rejected.length)
+    }
+  }, [rejected, seen])
+}
+
+/** Everything that needs my data. */
 const SignedIn = ({ children }: { children: ReactNode }) => {
   const me = useMe()
-  const userStore = useUserStore()
-  const groups = userStore.useQuery(myGroups$)
+  useDataSync(me.userId)
+  const groups = useMyGroups()
   const loadedCount = useHub((s) => Object.values(s.groups).filter((g) => g.loaded).length)
-
-  // First run on this account: write the profile into the (synced) user store.
-  useEffect(() => {
-    const profile = userStore.query(userTables.profile.where({ id: 'me' }).first())
-    if (profile) return
-    api
-      .me()
-      .then(({ user }) => {
-        if (!userStore.query(userTables.profile.where({ id: 'me' }).first()))
-          userStore.commit(userEvents.profileSet({ userId: user.id, name: user.name, upiVpa: user.upiVpa, email: user.email, currency: 'INR', at: Date.now() }))
-      })
-      .catch(() => {
-        userStore.commit(userEvents.profileSet({ userId: me.userId, name: me.name, upiVpa: null, email: null, currency: 'INR', at: Date.now() }))
-      })
-  }, [userStore, me])
 
   // Push token (only re-asks if the user already granted permission) + one category per group.
   useEffect(() => {
@@ -92,19 +126,6 @@ const SignedIn = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
     reconcileRemovedGroups().catch(() => {})
   }, [])
-
-  // Offline pill: follow the sync connection of the user store (works without any API calls).
-  useEffect(() => {
-    const fiber = Effect.runFork(
-      userStore.networkStatus.changes.pipe(
-        Stream.tap((s) => Effect.sync(() => useOnline.setState({ online: s.isConnected }))),
-        Stream.runDrain,
-      ),
-    )
-    return () => {
-      Effect.runFork(Fiber.interrupt(fiber))
-    }
-  }, [userStore])
 
   return (
     <>

@@ -5,7 +5,7 @@ import { pullInbox } from './actions.ts'
 
 /**
  * Transactions parsed on the server (forwarded or Gmail bank alerts) wait in its inbox until a
- * device pulls them into the user's LiveStore. Pull on start, whenever the app or tab comes back
+ * device pulls them into the user's data. Pull on start, whenever the app or tab comes back
  * to the foreground, and every 30 s while it's open. Every platform, web included: web gets no
  * push, so this is how a new alert shows up there.
  */

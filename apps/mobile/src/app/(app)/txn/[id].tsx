@@ -1,6 +1,5 @@
-import { queryDb } from '@livestore/livestore'
 import { CATEGORIES, categoryOf } from '@splitter/core'
-import { userEvents, userTables } from '@splitter/schema'
+import { userEvents } from '@splitter/schema'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useMemo, useState } from 'react'
 import { Alert, TextInput, View } from 'react-native'
@@ -10,6 +9,7 @@ import { setTxnCategory, setTxnStatus, undoSplit } from '../../../lib/actions.ts
 import { dayLabel, time } from '../../../lib/dates.ts'
 import { useHub } from '../../../lib/hub.tsx'
 import { useUserStore } from '../../../lib/stores.ts'
+import { useUserData } from '../../../lib/data.ts'
 import { fonts, radius, useTheme } from '../../../theme/index.tsx'
 import { Header, Money, Screen, toast } from '../../../ui/layout.tsx'
 import { GroupCover } from '../../../ui/art.tsx'
@@ -22,7 +22,8 @@ export default function TxnDetail() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const t = useTheme()
   const userStore = useUserStore()
-  const txn = userStore.useQuery(useMemo(() => queryDb(userTables.transactions.where({ id: id! }).first()), [id]))
+  const { transactions } = useUserData()
+  const txn = useMemo(() => transactions.find((x) => x.id === id), [transactions, id])
   const group = useHub((s) => (txn?.groupId ? s.groups[txn.groupId] : undefined))
   const [always, setAlways] = useState(false)
   const [note, setNote] = useState<string | null>(null)

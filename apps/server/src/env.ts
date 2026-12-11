@@ -9,6 +9,11 @@ export type Env = {
   OAUTH_PROVIDER: import('@cloudflare/workers-oauth-provider').OAuthHelpers
   AI?: { run: (model: string, input: unknown) => Promise<unknown> }
 
+  /** "1": the old LiveStore sync endpoint refuses connections (data moved to D1 scopes). */
+  LIVESTORE_FROZEN?: string
+  /** Protects /admin/* (one-off maintenance such as the LiveStore → D1 migration). */
+  ADMIN_SECRET?: string
+
   APP_SCHEME: string
   PUBLIC_URL: string
   /** Where the web app lives when it isn't served by this Worker (e.g. https://gosplitter.com on Vercel). */

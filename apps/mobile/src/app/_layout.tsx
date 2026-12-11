@@ -1,7 +1,6 @@
 import '../polyfill.ts'
 
 import { DarkTheme, DefaultTheme, ThemeProvider as NavThemeProvider } from '@react-navigation/native'
-import { StoreRegistryProvider } from '@livestore/react'
 import { useFonts } from 'expo-font'
 import * as SplashScreen from 'expo-splash-screen'
 import { router, Stack, usePathname } from 'expo-router'
@@ -17,7 +16,6 @@ import { installSyncRecovery } from '../lib/platform/lifecycle'
 import { PENDING_CONNECT, takePendingPath } from '../lib/connect.ts'
 import { useOtaUpdates } from '../lib/updates.ts'
 import { useSession } from '../lib/session.ts'
-import { useRegistry } from '../lib/stores.ts'
 import { ThemeProvider, useTheme } from '../theme/index.tsx'
 import { useDesktop } from '../ui/desktop.tsx'
 import { ToastHost } from '../ui/layout.tsx'
@@ -41,7 +39,6 @@ const FONTS = {
 const Root = () => {
   const t = useTheme()
   const { ready: sessionReady, session, load } = useSession()
-  const { registry, generation } = useRegistry()
   const [fontsLoaded, fontError] = useFonts(FONTS)
   const ready = sessionReady && (fontsLoaded || Boolean(fontError))
 
@@ -80,7 +77,7 @@ const Root = () => {
   return (
     <NavThemeProvider value={navTheme}>
       <StatusBar style={t.scheme === 'light' ? 'dark' : 'light'} />
-      <StoreRegistryProvider key={generation} storeRegistry={registry}>
+      <>
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg } }}>
           <Stack.Protected guard={!session}>
             <Stack.Screen name="onboarding" options={{ animation: 'fade' }} />
@@ -94,7 +91,7 @@ const Root = () => {
           <Stack.Screen name="invite/[code]" />
           <Stack.Screen name="j/[code]" />
         </Stack>
-      </StoreRegistryProvider>
+      </>
       <ToastHost />
     </NavThemeProvider>
   )

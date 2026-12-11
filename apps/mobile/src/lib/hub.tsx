@@ -1,17 +1,16 @@
-import { queryDb } from '@livestore/livestore'
 import type { Debt } from '@splitter/core'
-import { groupTables, summarizeGroup, userEvents, userTables, type GroupActivity, type GroupMember } from '@splitter/schema'
-import { Component, Suspense, useEffect, useMemo, type ReactNode } from 'react'
+import { summarizeGroup, userEvents, type GroupActivity, type GroupMember } from '@splitter/schema'
+import { Component, useEffect, useMemo, type ReactNode } from 'react'
 import { create } from 'zustand'
 
 import { timed } from './perf.ts'
 import { useMe } from './session.ts'
-import { useGroupStore, useUserStore } from './stores.ts'
+import { useGroupData, useUserData } from './data.ts'
+import { useUserStore } from './stores.ts'
 
 /**
- * Cross-store aggregation. Every group lives in its own LiveStore; the hub keeps each joined
- * group's store open (so it syncs in the background) and publishes a compact summary that the
- * Home / Groups / Spend screens can read without loading every store themselves.
+ * Cross-group aggregation: a compact summary of every group I'm in, for the Home / Groups / Spend
+ * screens.
  */
 
 export type MyShare = {
@@ -58,25 +57,17 @@ export const useHub = create<{ groups: Record<string, GroupSummary> }>(() => ({ 
 
 export const useGroupSummary = (id: string) => useHub((s) => s.groups[id])
 
-export const myGroups$ = queryDb(userTables.groups.where({ leftAt: null }).orderBy('joinedAt', 'desc'), { label: 'myGroups' })
-
-const info$ = queryDb(groupTables.info.first(), { label: 'groupInfo' })
-const members$ = queryDb(groupTables.members.orderBy('addedAt', 'asc'), { label: 'members' })
-const expenses$ = queryDb(groupTables.expenses, { label: 'expenses' })
-const splits$ = queryDb(groupTables.splits, { label: 'splits' })
-const settlements$ = queryDb(groupTables.settlements, { label: 'settlements' })
-const activity$ = queryDb(groupTables.activity.orderBy('at', 'desc').limit(15), { label: 'activity' })
+/** Groups I'm in (not left), newest first. */
+export const useMyGroups = () => {
+  const { groups } = useUserData()
+  return useMemo(() => groups.filter((g) => g.leftAt === null), [groups])
+}
 
 const GroupWatcher = ({ groupId, cachedName, cachedEmoji, myMemberIdHint }: { groupId: string; cachedName: string; cachedEmoji: string; myMemberIdHint: string | null }) => {
   const me = useMe()
-  const store = useGroupStore(groupId)
   const userStore = useUserStore()
-  const info = store.useQuery(info$)
-  const members = store.useQuery(members$)
-  const expenses = store.useQuery(expenses$)
-  const splits = store.useQuery(splits$)
-  const settlements = store.useQuery(settlements$)
-  const activity = store.useQuery(activity$)
+  const { info, members, expenses, splits, settlements, activity: allActivity } = useGroupData(groupId)
+  const activity = useMemo(() => allActivity.slice(0, 15), [allActivity])
 
   const myMemberId = members.find((m) => m.userId === me.userId)?.id ?? myMemberIdHint
 
@@ -168,7 +159,6 @@ class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   }
 }
 
-const splitTxns$ = queryDb(userTables.transactions.where({ status: 'split', deletedAt: null }), { label: 'splitTxns' })
 
 /**
  * Keeps "split" bank transactions pointing at a live expense, whoever changed it (a friend on
@@ -181,7 +171,8 @@ const splitTxns$ = queryDb(userTables.transactions.where({ status: 'split', dele
  */
 const SplitReconciler = ({ groupIds }: { groupIds: string[] }) => {
   const userStore = useUserStore()
-  const txns = userStore.useQuery(splitTxns$)
+  const { transactions } = useUserData()
+  const txns = useMemo(() => transactions.filter((t) => t.status === 'split' && t.deletedAt === null), [transactions])
   const groups = useHub((s) => s.groups)
   useEffect(() => {
     const timer = setTimeout(() => reconcile(), 1500)
@@ -208,8 +199,7 @@ const SplitReconciler = ({ groupIds }: { groupIds: string[] }) => {
 
 /** Mount once inside the signed-in area. */
 export const GroupsHub = () => {
-  const userStore = useUserStore()
-  const groups = userStore.useQuery(myGroups$)
+  const groups = useMyGroups()
   const groupIds = useMemo(() => groups.map((g) => g.id), [groups])
   useEffect(() => {
     const ids = new Set(groups.map((g) => g.id))
@@ -219,9 +209,7 @@ export const GroupsHub = () => {
     <>
       {groups.map((g) => (
         <Boundary key={g.id}>
-          <Suspense fallback={null}>
-            <GroupWatcher groupId={g.id} cachedName={g.name} cachedEmoji={g.emoji} myMemberIdHint={g.myMemberId} />
-          </Suspense>
+          <GroupWatcher groupId={g.id} cachedName={g.name} cachedEmoji={g.emoji} myMemberIdHint={g.myMemberId} />
         </Boundary>
       ))}
       <SplitReconciler groupIds={groupIds} />

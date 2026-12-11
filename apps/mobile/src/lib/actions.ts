@@ -1,10 +1,11 @@
 import { categorize, computeShares, emptyHints, merchantKey, recordSplit, type Participant, type SplitHints, type SplitType } from '@splitter/core'
-import { groupEvents, groupTables, newId, userEvents, userTables, type Txn } from '@splitter/schema'
+import { groupEvents, newId, userEvents, type Txn } from '@splitter/schema'
 
 import { api, type InboxTxn } from './api.ts'
 import { kv } from './prefs.ts'
 import { useSession } from './session.ts'
 import { getGroupStore, getUserStore, type GroupStore, type UserStore } from './stores.ts'
+import { groupView, syncNow, useData, userView } from './data.ts'
 import { useHub } from './hub.tsx'
 
 const now = () => Date.now()
@@ -14,7 +15,7 @@ const now = () => Date.now()
 export const createGroup = async (input: { name: string; emoji: string; kind: 'home' | 'trip' | 'couple' | 'friends' | 'other'; currency: string; members: { name: string; upiVpa?: string | null }[] }) => {
   const session = useSession.getState().session!
   const userStore = await getUserStore()
-  const profile = userStore.query(userTables.profile.where({ id: 'me' }).first())
+  const profile = userView().profile
   const groupId = newId(16)
   const myMemberId = newId(10)
   const groupStore = await getGroupStore(groupId)
@@ -44,11 +45,13 @@ export const addMember = (groupStore: GroupStore, actor: string, name: string, u
 export const joinGroup = async (code: string) => {
   const { groupId, name } = await api.join(code)
   const store = await getGroupStore(groupId)
+  useData.setState((s) => (s.scopes[`g:${groupId}`] ? s : { scopes: { ...s.scopes, [`g:${groupId}`]: { version: 0, tables: new Map() } } }))
   const start = Date.now()
-  while (!store.query(groupTables.info.first()) && Date.now() - start < 15_000) {
-    await new Promise((r) => setTimeout(r, 200))
+  while (!groupView(groupId).info && Date.now() - start < 15_000) {
+    await syncNow()
+    if (!groupView(groupId).info) await new Promise((r) => setTimeout(r, 500))
   }
-  const info = store.query(groupTables.info.first())
+  const info = groupView(groupId).info
   return { groupId, name: info?.name ?? name ?? 'Group', emoji: info?.emoji ?? '👥', kind: info?.kind ?? 'friends', store }
 }
 
@@ -57,7 +60,7 @@ export const claimMembership = async (groupId: string, memberId: string | null) 
   const session = useSession.getState().session!
   const userStore = await getUserStore()
   const store = await getGroupStore(groupId)
-  const profile = userStore.query(userTables.profile.where({ id: 'me' }).first())
+  const profile = userView().profile
   const name = profile?.name || session.name
   const upiVpa = profile?.upiVpa ?? null
   const at = now()
@@ -67,7 +70,7 @@ export const claimMembership = async (groupId: string, memberId: string | null) 
     myMemberId = newId(10)
     store.commit(groupEvents.memberAdded({ memberId: myMemberId, name, userId: session.userId, upiVpa, actor: myMemberId, at }))
   }
-  const info = store.query(groupTables.info.first())
+  const info = groupView(groupId).info
   userStore.commit(userEvents.groupJoined({ id: groupId, name: info?.name ?? 'Group', emoji: info?.emoji ?? '👥', kind: info?.kind ?? 'friends', myMemberId, at }))
 }
 
@@ -76,7 +79,7 @@ export const reconcileRemovedGroups = async () => {
   const { removed } = await api.groups()
   if (!removed.length) return 0
   const userStore = await getUserStore()
-  const mine = new Set(userStore.query(userTables.groups).map((g) => g.id))
+  const mine = new Set(userView().groups.map((g) => g.id))
   let n = 0
   for (const id of removed) {
     if (!mine.has(id)) continue
@@ -135,12 +138,12 @@ export const saveExpense = (groupStore: GroupStore, actor: string, d: ExpenseDra
 
 export const deleteExpense = (groupStore: GroupStore, actor: string, id: string) => groupStore.commit(groupEvents.expenseDeleted({ id, actor, at: now() }))
 
-/** My member id in a group: the claimed member, else what the user store remembers. */
-export const myMemberIn = (groupStore: GroupStore, userStore: UserStore, groupId: string) => {
+/** My member id in a group: the claimed member, else what my data remembers. */
+export const myMemberIn = (_groupStore: GroupStore | null, _userStore: UserStore | null, groupId: string) => {
   const userId = useSession.getState().session?.userId
   return (
-    groupStore.query(groupTables.members.where({ removedAt: null })).find((m) => m.userId === userId)?.id ??
-    userStore.query(userTables.groups.where({ id: groupId }).first())?.myMemberId ??
+    groupView(groupId).members.find((m) => m.removedAt === null && m.userId === userId)?.id ??
+    userView().groups.find((g) => g.id === groupId)?.myMemberId ??
     null
   )
 }
@@ -151,7 +154,7 @@ export const undoSplit = async (txn: Pick<Txn, 'id' | 'groupId' | 'expenseId'>) 
   if (txn.groupId && txn.expenseId) {
     const groupStore = await getGroupStore(txn.groupId)
     const actor = myMemberIn(groupStore, userStore, txn.groupId)
-    const live = groupStore.query(groupTables.expenses.where({ id: txn.expenseId, deletedAt: null }).first())
+    const live = groupView(txn.groupId).expenses.find((e) => e.id === txn.expenseId && e.deletedAt === null)
     if (live && actor) deleteExpense(groupStore, actor, txn.expenseId)
   }
   userStore.commit(userEvents.txnUnsplit({ id: txn.id, at: now() }))
@@ -209,8 +212,8 @@ export const splitTxnEqually = async (txn: Pick<Txn, 'id' | 'amount' | 'currency
   const userStore = await getUserStore()
   const groupStore = await getGroupStore(groupId)
   const session = useSession.getState().session!
-  const members = groupStore.query(groupTables.members.where({ removedAt: null }))
-  const myMemberId = members.find((m) => m.userId === session.userId)?.id ?? userStore.query(userTables.groups.where({ id: groupId }).first())?.myMemberId
+  const members = groupView(groupId).members.filter((m) => m.removedAt === null)
+  const myMemberId = members.find((m) => m.userId === session.userId)?.id ?? userView().groups.find((g) => g.id === groupId)?.myMemberId
   if (!myMemberId) throw new Error("You're not a member of that group yet")
   const { id: expenseId, shares } = saveExpense(groupStore, myMemberId, {
     description: txn.merchant,
@@ -225,7 +228,7 @@ export const splitTxnEqually = async (txn: Pick<Txn, 'id' | 'amount' | 'currency
   })
   const myShare = shares.find((s) => s.id === myMemberId)?.amount ?? 0
   markTxnSplit(userStore, txn.id, groupId, expenseId, myShare)
-  const info = groupStore.query(groupTables.info.first())
+  const info = groupView(groupId).info
   rememberSplit(merchantKey(txn.merchant), { groupId, groupName: info?.name ?? 'Group', emoji: info?.emoji, memberCount: members.length })
   return { expenseId, myShare, members: members.length, groupName: info?.name ?? 'group' }
 }
@@ -260,7 +263,7 @@ export const syncHintsWithGroups = () => {
 
 let inboxInFlight: Promise<number> | null = null
 
-/** Pull parsed mail transactions from the server into the user's LiveStore. */
+/** Pull parsed mail transactions from the server into my data. */
 export const pullInbox = () => {
   inboxInFlight ??= (async () => {
     try {

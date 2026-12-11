@@ -18,9 +18,9 @@ import {
 import { useHub } from "../../../lib/hub.tsx";
 import { usePrefs } from "../../../lib/prefs.ts";
 import {
-  budgets$,
-  profile$,
   useBalanceTotals,
+  useBudgets,
+  useProfile,
   useFeed,
   useMonthSpend,
 } from "../../../lib/spend.ts";
@@ -100,14 +100,13 @@ const MAX_ROWS = 4;
 export default function Home() {
   const t = useTheme();
   const desktop = useDesktopPage();
-  const userStore = useUserStore();
-  const profile = userStore.useQuery(profile$);
+  const profile = useProfile();
   const totals = useBalanceTotals();
   const thisMonth = monthKey(Date.now());
   const [month, setMonth] = useState(thisMonth);
   const isCurrent = month === thisMonth;
   const spend = useMonthSpend(month);
-  const budgets = userStore.useQuery(budgets$);
+  const budgets = useBudgets();
   const prev = useMonthSpend(shiftMonth(month, -1));
   const feed = useFeed();
   const groupCount = useHub((s) => Object.keys(s.groups).length);

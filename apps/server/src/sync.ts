@@ -5,7 +5,6 @@ import { parseStoreId } from '@splitter/schema/ids'
 import { authenticate, rateLimit } from './auth.ts'
 import { applyOps, authorizeGroupPush, ForbiddenEvent, loadGroupState } from './authz.ts'
 import { ensureGroupAccess, isGroupMember } from './db.ts'
-import { notifyGroupActivity } from './group-notify.ts'
 import type { Env } from './env.ts'
 import { verifyInternalSyncToken } from './security.ts'
 
@@ -60,12 +59,9 @@ const Base = makeDurableObject({
       const state = await loadGroupState(env.DB, parsed.id)
       const { ops } = authorizeGroupPush(state, message.batch as never, userId)
       await applyOps(env.DB, parsed.id, ops)
-      // tell the other people involved; off the sync path so a slow push service never delays sync
-      const live = liveStates.get(env.SYNC_BACKEND_DO.idFromName(storeId).toString())
-      const notify = notifyGroupActivity(env, parsed.id, userId, message.batch as never, state).catch((e) => console.error('group notify failed', e))
-      live?.waitUntil?.(notify)
       const revoked = ops.flatMap((o) => (o.type === 'revokeAccess' ? [o.userId] : []))
       if (revoked.length) {
+        const live = liveStates.get(env.SYNC_BACKEND_DO.idFromName(storeId).toString())
         if (live) for (const u of revoked) kickSockets(live, u)
       }
     } catch (e) {
@@ -115,6 +111,18 @@ export class SyncBackendDO extends Base {
     kickSockets((this as unknown as { ctx: DurableObjectState }).ctx, userId)
   }
 
+  /** RPC (migration): the stored event history, oldest first. */
+  async exportEvents(): Promise<{ seq: number; name: string; args: Record<string, unknown> }[]> {
+    const ctx = (this as unknown as { ctx: DurableObjectState }).ctx
+    const sql = ctx.storage.sql
+    const table = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'eventlog_%'").toArray()[0]?.name as string | undefined
+    if (!table) return []
+    return sql
+      .exec(`SELECT seqNum, name, args FROM "${table.replace(/"/g, '')}" ORDER BY seqNum`)
+      .toArray()
+      .map((r) => ({ seq: Number(r.seqNum), name: String(r.name), args: r.args ? (JSON.parse(String(r.args)) as Record<string, unknown>) : {} }))
+  }
+
   /** RPC: erase this store entirely (account deletion of a user store). */
   async wipe() {
     const ctx = (this as unknown as { ctx: DurableObjectState }).ctx
@@ -123,7 +131,7 @@ export class SyncBackendDO extends Base {
   }
 }
 
-type SyncStub = DurableObjectStub & { kickUser(userId: string): Promise<void>; wipe(): Promise<void>; rpcAs(token: string, storeId: string, payload: Uint8Array): Promise<unknown> }
+type SyncStub = DurableObjectStub & { exportEvents(): Promise<{ seq: number; name: string; args: Record<string, unknown> }[]>; kickUser(userId: string): Promise<void>; wipe(): Promise<void>; rpcAs(token: string, storeId: string, payload: Uint8Array): Promise<unknown> }
 export const syncStub = (env: Env, storeId: string) => env.SYNC_BACKEND_DO.get(env.SYNC_BACKEND_DO.idFromName(storeId)) as SyncStub
 
 /**
@@ -132,6 +140,8 @@ export const syncStub = (env: Env, storeId: string) => env.SYNC_BACKEND_DO.get(e
  */
 export const handleSync = async (request: Request, env: Env, ctx: ExecutionContext, searchParams: { storeId: string; payload?: unknown; transport: string }) => {
   const deny = (msg: string, status = 403) => new Response(msg, { status })
+  // LiveStore sync is retired: data lives in D1 scopes now. Old app builds get an update over the air.
+  if (env.LIVESTORE_FROZEN === '1') return deny('This version of the app is out of date. Update to continue.', 410)
   const payload = searchParams.payload as { authToken?: string } | undefined
   const session = await authenticate(env, payload?.authToken)
   if (!session) return deny('Invalid or expired session', 401)

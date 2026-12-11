@@ -1,243 +1,166 @@
-import { Events, makeSchema, Schema, SessionIdSymbol, State } from '@livestore/livestore'
+import type { Doc, Row } from './doc.ts'
 
 /**
- * User store (`user-<userId>`): private to one user, synced across their devices.
- * Holds bank/card transactions (from mail or manual), budgets, category rules and the
- * list of groups this user belongs to (so the app knows which group stores to open).
+ * A user's private data (scope `u:<userId>`), shared across their devices: bank/card
+ * transactions (from mail or manual), budgets, category rules, profile and the groups they're in.
+ * Tables: profile (one row, id 'me'), transactions, budgets (id = category), rules (id = merchantKey),
+ * groups.
  */
 
-export const TxnStatus = Schema.Literals(['new', 'personal', 'split', 'ignored', 'settlement'])
+export type TxnStatusT = 'new' | 'personal' | 'split' | 'ignored' | 'settlement'
 
-export const userTables = {
-  profile: State.SQLite.table({
-    name: 'profile',
-    columns: {
-      id: State.SQLite.text({ primaryKey: true }), // always 'me'
-      userId: State.SQLite.text({ default: '' }),
-      name: State.SQLite.text({ default: '' }),
-      upiVpa: State.SQLite.text({ nullable: true }),
-      email: State.SQLite.text({ nullable: true }),
-      currency: State.SQLite.text({ default: 'INR' }),
-      updatedAt: State.SQLite.integer({ default: 0 }),
-    },
-  }),
-  transactions: State.SQLite.table({
-    name: 'transactions',
-    columns: {
-      id: State.SQLite.text({ primaryKey: true }),
-      source: State.SQLite.text({ default: 'manual' }), // 'gmail' | 'forward' | 'manual' | 'dev'
-      amount: State.SQLite.integer({ default: 0 }),
-      currency: State.SQLite.text({ default: 'INR' }),
-      direction: State.SQLite.text({ default: 'debit' }),
-      merchant: State.SQLite.text({ default: '' }),
-      merchantKey: State.SQLite.text({ default: '' }),
-      vpa: State.SQLite.text({ nullable: true }),
-      isP2P: State.SQLite.boolean({ default: false }),
-      category: State.SQLite.text({ default: 'other' }),
-      accountLabel: State.SQLite.text({ default: '' }),
-      channel: State.SQLite.text({ default: 'other' }),
-      occurredAt: State.SQLite.integer({ default: 0 }),
-      note: State.SQLite.text({ nullable: true }),
-      status: State.SQLite.text({ default: 'new' }),
-      groupId: State.SQLite.text({ nullable: true }),
-      expenseId: State.SQLite.text({ nullable: true }),
-      myShare: State.SQLite.integer({ nullable: true }),
-      createdAt: State.SQLite.integer({ default: 0 }),
-      updatedAt: State.SQLite.integer({ default: 0 }),
-      deletedAt: State.SQLite.integer({ nullable: true }),
-    },
-    indexes: [
-      { name: 'idx_txn_occurred', columns: ['occurredAt'] },
-      { name: 'idx_txn_status', columns: ['status'] },
-      { name: 'idx_txn_merchant', columns: ['merchantKey'] },
-    ],
-  }),
-  budgets: State.SQLite.table({
-    name: 'budgets',
-    columns: {
-      category: State.SQLite.text({ primaryKey: true }),
-      amount: State.SQLite.integer({ default: 0 }),
-      updatedAt: State.SQLite.integer({ default: 0 }),
-    },
-  }),
-  rules: State.SQLite.table({
-    name: 'category_rules',
-    columns: {
-      merchantKey: State.SQLite.text({ primaryKey: true }),
-      category: State.SQLite.text(),
-      createdAt: State.SQLite.integer({ default: 0 }),
-    },
-  }),
-  groups: State.SQLite.table({
-    name: 'my_groups',
-    columns: {
-      id: State.SQLite.text({ primaryKey: true }),
-      name: State.SQLite.text({ default: '' }),
-      emoji: State.SQLite.text({ default: '👥' }),
-      kind: State.SQLite.text({ default: 'friends' }),
-      myMemberId: State.SQLite.text({ nullable: true }),
-      joinedAt: State.SQLite.integer({ default: 0 }),
-      leftAt: State.SQLite.integer({ nullable: true }),
-    },
-  }),
-  /** Device-local UI preferences (not synced). */
-  ui: State.SQLite.clientDocument({
-    name: 'ui',
-    schema: Schema.Struct({
-      theme: Schema.Literals(['system', 'dark', 'light', 'oled']),
-      hideAmounts: Schema.Boolean,
-    }),
-    default: { id: SessionIdSymbol, value: { theme: 'system', hideAmounts: false } },
-  }),
+export type Profile = { id: 'me'; userId: string; name: string; upiVpa: string | null; email: string | null; currency: string; updatedAt: number }
+export type Txn = {
+  id: string
+  source: string
+  amount: number
+  currency: string
+  direction: string
+  merchant: string
+  merchantKey: string
+  vpa: string | null
+  isP2P: boolean
+  category: string
+  accountLabel: string
+  channel: string
+  occurredAt: number
+  note: string | null
+  status: string
+  groupId: string | null
+  expenseId: string | null
+  myShare: number | null
+  createdAt: number
+  updatedAt: number
+  deletedAt: number | null
+}
+export type Budget = { category: string; amount: number; updatedAt: number }
+export type Rule = { merchantKey: string; category: string; createdAt: number }
+export type MyGroup = { id: string; name: string; emoji: string; kind: string; myMemberId: string | null; joinedAt: number; leftAt: number | null }
+
+type TxnFields = {
+  id: string
+  source: string
+  amount: number
+  currency: string
+  direction: 'debit' | 'credit'
+  merchant: string
+  merchantKey: string
+  vpa: string | null
+  isP2P: boolean
+  category: string
+  accountLabel: string
+  channel: string
+  occurredAt: number
+  note: string | null
+  at: number
 }
 
-const TxnFields = {
-  id: Schema.String,
-  source: Schema.String,
-  amount: Schema.Number,
-  currency: Schema.String,
-  direction: Schema.Literals(['debit', 'credit']),
-  merchant: Schema.String,
-  merchantKey: Schema.String,
-  vpa: Schema.NullOr(Schema.String),
-  isP2P: Schema.Boolean,
-  category: Schema.String,
-  accountLabel: Schema.String,
-  channel: Schema.String,
-  occurredAt: Schema.Number,
-  note: Schema.NullOr(Schema.String),
-  at: Schema.Number,
-}
+const ev =
+  <N extends string, A>(name: N) =>
+  (args: A) => ({ name, args })
 
 export const userEvents = {
-  profileSet: Events.synced({
-    name: 'v1.ProfileSet',
-    schema: Schema.Struct({
-      userId: Schema.String,
-      name: Schema.String,
-      upiVpa: Schema.NullOr(Schema.String),
-      email: Schema.NullOr(Schema.String),
-      currency: Schema.String,
-      at: Schema.Number,
-    }),
-  }),
-  txnImported: Events.synced({ name: 'v1.TxnImported', schema: Schema.Struct(TxnFields) }),
-  txnEdited: Events.synced({
-    name: 'v1.TxnEdited',
-    schema: Schema.Struct({
-      id: Schema.String,
-      merchant: Schema.optional(Schema.String),
-      category: Schema.optional(Schema.String),
-      note: Schema.optional(Schema.NullOr(Schema.String)),
-      amount: Schema.optional(Schema.Number),
-      occurredAt: Schema.optional(Schema.Number),
-      at: Schema.Number,
-    }),
-  }),
-  txnStatusSet: Events.synced({
-    name: 'v1.TxnStatusSet',
-    schema: Schema.Struct({ id: Schema.String, status: TxnStatus, at: Schema.Number }),
-  }),
-  txnSplit: Events.synced({
-    name: 'v1.TxnSplit',
-    schema: Schema.Struct({ id: Schema.String, groupId: Schema.String, expenseId: Schema.String, myShare: Schema.Number, at: Schema.Number }),
-  }),
-  txnUnsplit: Events.synced({ name: 'v1.TxnUnsplit', schema: Schema.Struct({ id: Schema.String, at: Schema.Number }) }),
-  txnDeleted: Events.synced({ name: 'v1.TxnDeleted', schema: Schema.Struct({ id: Schema.String, at: Schema.Number }) }),
-  budgetSet: Events.synced({
-    name: 'v1.BudgetSet',
-    schema: Schema.Struct({ category: Schema.String, amount: Schema.Number, at: Schema.Number }),
-  }),
-  budgetRemoved: Events.synced({ name: 'v1.BudgetRemoved', schema: Schema.Struct({ category: Schema.String }) }),
-  ruleSet: Events.synced({
-    name: 'v1.RuleSet',
-    schema: Schema.Struct({ merchantKey: Schema.String, category: Schema.String, at: Schema.Number }),
-  }),
-  groupJoined: Events.synced({
-    name: 'v1.GroupJoined',
-    schema: Schema.Struct({
-      id: Schema.String,
-      name: Schema.String,
-      emoji: Schema.String,
-      kind: Schema.String,
-      myMemberId: Schema.NullOr(Schema.String),
-      at: Schema.Number,
-    }),
-  }),
-  groupCached: Events.synced({
-    name: 'v1.GroupCached',
-    schema: Schema.Struct({ id: Schema.String, name: Schema.String, emoji: Schema.String, myMemberId: Schema.NullOr(Schema.String) }),
-  }),
-  groupLeft: Events.synced({ name: 'v1.GroupLeft', schema: Schema.Struct({ id: Schema.String, at: Schema.Number }) }),
-  uiSet: userTables.ui.set,
+  profileSet: ev<'v1.ProfileSet', { userId: string; name: string; upiVpa: string | null; email: string | null; currency: string; at: number }>('v1.ProfileSet'),
+  txnImported: ev<'v1.TxnImported', TxnFields>('v1.TxnImported'),
+  txnEdited: ev<'v1.TxnEdited', { id: string; merchant?: string; category?: string; note?: string | null; amount?: number; occurredAt?: number; at: number }>('v1.TxnEdited'),
+  txnStatusSet: ev<'v1.TxnStatusSet', { id: string; status: TxnStatusT; at: number }>('v1.TxnStatusSet'),
+  txnSplit: ev<'v1.TxnSplit', { id: string; groupId: string; expenseId: string; myShare: number; at: number }>('v1.TxnSplit'),
+  txnUnsplit: ev<'v1.TxnUnsplit', { id: string; at: number }>('v1.TxnUnsplit'),
+  txnDeleted: ev<'v1.TxnDeleted', { id: string; at: number }>('v1.TxnDeleted'),
+  budgetSet: ev<'v1.BudgetSet', { category: string; amount: number; at: number }>('v1.BudgetSet'),
+  budgetRemoved: ev<'v1.BudgetRemoved', { category: string }>('v1.BudgetRemoved'),
+  ruleSet: ev<'v1.RuleSet', { merchantKey: string; category: string; at: number }>('v1.RuleSet'),
+  groupJoined: ev<'v1.GroupJoined', { id: string; name: string; emoji: string; kind: string; myMemberId: string | null; at: number }>('v1.GroupJoined'),
+  groupCached: ev<'v1.GroupCached', { id: string; name: string; emoji: string; myMemberId: string | null }>('v1.GroupCached'),
+  groupLeft: ev<'v1.GroupLeft', { id: string; at: number }>('v1.GroupLeft'),
 }
 
-const t = userTables
-
-const materializers = State.SQLite.materializers(userEvents, {
-  'v1.ProfileSet': ({ userId, name, upiVpa, email, currency, at }) =>
-    t.profile.insert({ id: 'me', userId, name, upiVpa, email, currency, updatedAt: at }).onConflict('id', 'replace'),
-  'v1.TxnImported': (x, ctx) => {
-    // user rules win over the parser's guess
-    const rule = ctx.query(t.rules.where({ merchantKey: x.merchantKey }).first())
-    return t.transactions
-      .insert({
-        id: x.id,
-        source: x.source,
-        amount: x.amount,
-        currency: x.currency,
-        direction: x.direction,
-        merchant: x.merchant,
-        merchantKey: x.merchantKey,
-        vpa: x.vpa,
-        isP2P: x.isP2P,
-        category: rule?.category ?? x.category,
-        accountLabel: x.accountLabel,
-        channel: x.channel,
-        occurredAt: x.occurredAt,
-        note: x.note,
+/** Apply one user command. Never throws on unknown or stale input. */
+export const applyUser = (d: Doc, name: string, a: Record<string, any>) => {
+  switch (name) {
+    case 'v1.ProfileSet':
+      d.put('profile', 'me', { id: 'me', userId: a.userId, name: a.name, upiVpa: a.upiVpa, email: a.email, currency: a.currency, updatedAt: a.at } satisfies Profile)
+      return
+    case 'v1.TxnImported': {
+      if (d.get('transactions', a.id)) return // first import wins
+      const rule = d.get<Rule>('rules', a.merchantKey)
+      d.put('transactions', a.id, {
+        id: a.id,
+        source: a.source,
+        amount: a.amount,
+        currency: a.currency,
+        direction: a.direction,
+        merchant: a.merchant,
+        merchantKey: a.merchantKey,
+        vpa: a.vpa,
+        isP2P: a.isP2P,
+        category: rule?.category ?? a.category,
+        accountLabel: a.accountLabel,
+        channel: a.channel,
+        occurredAt: a.occurredAt,
+        note: a.note,
         status: 'new',
         groupId: null,
         expenseId: null,
         myShare: null,
-        createdAt: x.at,
-        updatedAt: x.at,
+        createdAt: a.at,
+        updatedAt: a.at,
         deletedAt: null,
-      })
-      .onConflict('id', 'ignore')
-  },
-  'v1.TxnEdited': ({ id, at, ...patch }) => {
-    const p: Record<string, unknown> = { updatedAt: at }
-    for (const [k, v] of Object.entries(patch)) if (v !== undefined) p[k] = v
-    return t.transactions.update(p).where({ id })
-  },
-  'v1.TxnStatusSet': ({ id, status, at }) => {
-    const p: Record<string, unknown> = { status, updatedAt: at }
-    if (status !== 'split') Object.assign(p, { groupId: null, expenseId: null, myShare: null })
-    return t.transactions.update(p).where({ id })
-  },
-  'v1.TxnSplit': ({ id, groupId, expenseId, myShare, at }) =>
-    t.transactions.update({ status: 'split', groupId, expenseId, myShare, updatedAt: at }).where({ id }),
-  'v1.TxnUnsplit': ({ id, at }) => t.transactions.update({ status: 'new', groupId: null, expenseId: null, myShare: null, updatedAt: at }).where({ id }),
-  'v1.TxnDeleted': ({ id, at }) => t.transactions.update({ deletedAt: at, updatedAt: at }).where({ id }),
-  'v1.BudgetSet': ({ category, amount, at }) => t.budgets.insert({ category, amount, updatedAt: at }).onConflict('category', 'replace'),
-  'v1.BudgetRemoved': ({ category }) => t.budgets.delete().where({ category }),
-  'v1.RuleSet': ({ merchantKey, category, at }) => [
-    t.rules.insert({ merchantKey, category, createdAt: at }).onConflict('merchantKey', 'replace'),
-    t.transactions.update({ category, updatedAt: at }).where({ merchantKey }),
-  ],
-  'v1.GroupJoined': ({ id, name, emoji, kind, myMemberId, at }) =>
-    t.groups.insert({ id, name, emoji, kind, myMemberId, joinedAt: at, leftAt: null }).onConflict('id', 'replace'),
-  'v1.GroupCached': ({ id, name, emoji, myMemberId }) => t.groups.update({ name, emoji, myMemberId }).where({ id }),
-  'v1.GroupLeft': ({ id, at }) => t.groups.update({ leftAt: at }).where({ id }),
-})
+      } satisfies Txn)
+      return
+    }
+    case 'v1.TxnEdited': {
+      const { id, at, ...patch } = a
+      const p: Row = { updatedAt: at }
+      for (const [k, v] of Object.entries(patch)) if (v !== undefined) p[k] = v
+      d.patch('transactions', id, p)
+      return
+    }
+    case 'v1.TxnStatusSet': {
+      const p: Row = { status: a.status, updatedAt: a.at }
+      if (a.status !== 'split') Object.assign(p, { groupId: null, expenseId: null, myShare: null })
+      d.patch('transactions', a.id, p)
+      return
+    }
+    case 'v1.TxnSplit':
+      d.patch('transactions', a.id, { status: 'split', groupId: a.groupId, expenseId: a.expenseId, myShare: a.myShare, updatedAt: a.at })
+      return
+    case 'v1.TxnUnsplit':
+      d.patch('transactions', a.id, { status: 'new', groupId: null, expenseId: null, myShare: null, updatedAt: a.at })
+      return
+    case 'v1.TxnDeleted':
+      d.patch('transactions', a.id, { deletedAt: a.at, updatedAt: a.at })
+      return
+    case 'v1.BudgetSet':
+      d.put('budgets', a.category, { category: a.category, amount: a.amount, updatedAt: a.at } satisfies Budget)
+      return
+    case 'v1.BudgetRemoved':
+      d.del('budgets', a.category)
+      return
+    case 'v1.RuleSet':
+      d.put('rules', a.merchantKey, { merchantKey: a.merchantKey, category: a.category, createdAt: a.at } satisfies Rule)
+      for (const t of d.all<Txn>('transactions')) if (t.merchantKey === a.merchantKey) d.patch('transactions', t.id, { category: a.category, updatedAt: a.at })
+      return
+    case 'v1.GroupJoined':
+      d.put('groups', a.id, { id: a.id, name: a.name, emoji: a.emoji, kind: a.kind, myMemberId: a.myMemberId, joinedAt: a.at, leftAt: null } satisfies MyGroup)
+      return
+    case 'v1.GroupCached':
+      d.patch('groups', a.id, { name: a.name, emoji: a.emoji, myMemberId: a.myMemberId })
+      return
+    case 'v1.GroupLeft':
+      d.patch('groups', a.id, { leftAt: a.at })
+      return
+    default:
+      return
+  }
+}
 
-export const userSchema = makeSchema({
-  events: userEvents,
-  state: State.SQLite.makeState({ tables: userTables, materializers }),
-})
+export type UserData = { profile: Profile | undefined; transactions: Txn[]; budgets: Budget[]; rules: Rule[]; groups: MyGroup[] }
 
-export type Txn = typeof userTables.transactions.Type
-export type MyGroup = typeof userTables.groups.Type
-export type Budget = typeof userTables.budgets.Type
-export type Profile = typeof userTables.profile.Type
+export const userData = (d: Doc): UserData => ({
+  profile: d.get<Profile>('profile', 'me'),
+  transactions: d.all<Txn>('transactions').sort((a, b) => b.occurredAt - a.occurredAt),
+  budgets: d.all<Budget>('budgets'),
+  rules: d.all<Rule>('rules'),
+  groups: d.all<MyGroup>('groups').sort((a, b) => b.joinedAt - a.joinedAt),
+})

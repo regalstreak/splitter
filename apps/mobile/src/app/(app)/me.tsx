@@ -15,7 +15,7 @@ import { openNotifyPrompt } from '../../features/notifyPrompt.tsx'
 import { usePrefs } from '../../lib/prefs.ts'
 import { deleteAccount, signOut } from '../../lib/auth.ts'
 import { relative } from '../../lib/dates.ts'
-import { profile$ } from '../../lib/spend.ts'
+import { useProfile } from '../../lib/spend.ts'
 import { useUserStore } from '../../lib/stores.ts'
 import { useTheme } from '../../theme/index.tsx'
 import { Header, Screen, toast } from '../../ui/layout.tsx'
@@ -50,7 +50,7 @@ const SAMPLES = [
 export default function Me() {
   const t = useTheme()
   const userStore = useUserStore()
-  const profile = userStore.useQuery(profile$)
+  const profile = useProfile()
   const prefs = usePrefs()
   const [sessions, setSessions] = useState<SessionRow[]>([])
   const [identities, setIdentities] = useState<{ provider: string; email: string | null }[]>([])

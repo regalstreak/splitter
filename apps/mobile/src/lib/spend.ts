@@ -1,16 +1,19 @@
-import { queryDb } from '@livestore/livestore'
 import { categoryOf, isSpendCategory } from '@splitter/core'
-import { userTables, type Txn } from '@splitter/schema'
+import type { Txn } from '@splitter/schema'
 import { useMemo } from 'react'
 
 import { monthRange } from './dates.ts'
 import { timed } from './perf.ts'
 import { useHub, type GroupSummary, type MyShare } from './hub.tsx'
-import { useUserStore } from './stores.ts'
+import { useUserData } from './data.ts'
 
-export const allTxns$ = queryDb(userTables.transactions.where({ deletedAt: null }).orderBy('occurredAt', 'desc'), { label: 'allTxns' })
-export const budgets$ = queryDb(userTables.budgets, { label: 'budgets' })
-export const profile$ = queryDb(userTables.profile.where({ id: 'me' }).first(), { label: 'profile' })
+/** Live (not deleted) transactions, newest first. */
+export const useAllTxns = () => {
+  const { transactions } = useUserData()
+  return useMemo(() => transactions.filter((t) => t.deletedAt === null), [transactions])
+}
+export const useBudgets = () => useUserData().budgets
+export const useProfile = () => useUserData().profile
 
 /**
  * One row of the money feed. Either a bank / manual transaction, or my share of a group bill.
@@ -80,8 +83,7 @@ export const buildFeed = (txns: readonly Txn[], groups: Record<string, GroupSumm
 
 /** Everything, newest first. */
 export const useFeed = () => {
-  const userStore = useUserStore()
-  const txns = userStore.useQuery(allTxns$)
+  const txns = useAllTxns()
   const groups = useHub((s) => s.groups)
   return useMemo(() => timed('buildFeed', () => buildFeed(txns, groups)), [txns, groups])
 }

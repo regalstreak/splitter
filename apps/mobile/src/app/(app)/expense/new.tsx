@@ -1,7 +1,5 @@
 import { Ionicons } from '@expo/vector-icons'
-import { queryDb } from '@livestore/livestore'
 import { CATEGORIES, categorize, formatMoney, merchantKey, parseAmount, SplitError, suggestGroup, type SplitType } from '@splitter/core'
-import { groupTables, userTables } from '@splitter/schema'
 import * as Haptics from 'expo-haptics'
 import { router, useLocalSearchParams } from 'expo-router'
 import { Suspense, useEffect, useMemo, useState } from 'react'
@@ -12,7 +10,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MemberPill } from '../../../features/rows.tsx'
 import { buildShares, deleteExpense, getHints, markTxnSplit, rememberSplit, saveExpense } from '../../../lib/actions.ts'
 import { startOfDay, shortDate } from '../../../lib/dates.ts'
-import { myGroups$ } from '../../../lib/hub.tsx'
+import { useMyGroups } from '../../../lib/hub.tsx'
+import { useGroupData, useUserData, userView } from '../../../lib/data.ts'
 import { useMe } from '../../../lib/session.ts'
 import { useGroupStore, useUserStore } from '../../../lib/stores.ts'
 import { fonts, radius, useTheme } from '../../../theme/index.tsx'
@@ -38,11 +37,9 @@ const SPLIT_TYPES: { value: SplitType; label: string }[] = [
 export default function NewExpense() {
   const params = useLocalSearchParams<{ groupId?: string; txnId?: string; expenseId?: string; moveFrom?: string }>()
   const moving = Boolean(params.moveFrom && params.expenseId)
-  const userStore = useUserStore()
-  const groups = userStore.useQuery(myGroups$)
-  const txn = userStore.useQuery(
-    useMemo(() => queryDb(userTables.transactions.where({ id: params.txnId ?? '__none__' }).first()), [params.txnId]),
-  )
+  const groups = useMyGroups()
+  const { transactions } = useUserData()
+  const txn = useMemo(() => (params.txnId ? transactions.find((x) => x.id === params.txnId) : undefined), [transactions, params.txnId])
   const initialGroup = useMemo(() => {
     if (moving) return groups.find((g) => g.id !== params.moveFrom)?.id ?? null
     if (params.groupId) return params.groupId
@@ -103,15 +100,18 @@ const ExpenseForm = ({ groupId, txn, expenseId, moveFrom, canMove }: { groupId: 
   const me = useMe()
   const userStore = useUserStore()
   const store = useGroupStore(groupId)
-  const info = store.useQuery(useMemo(() => queryDb(groupTables.info.first()), []))
-  const allMembers = store.useQuery(useMemo(() => queryDb(groupTables.members.orderBy('addedAt', 'asc')), []))
+  const here = useGroupData(groupId)
+  const info = here.info
+  const allMembers = here.members
   const members = allMembers.filter((m) => !m.removedAt)
   const sourceStore = useGroupStore(moveFrom ?? groupId)
-  const existing = sourceStore.useQuery(useMemo(() => queryDb(groupTables.expenses.where({ id: expenseId ?? '__none__' }).first()), [expenseId]))
-  const existingSplits = sourceStore.useQuery(useMemo(() => queryDb(groupTables.splits.where({ expenseId: expenseId ?? '__none__' })), [expenseId]))
-  const sourceMembers = sourceStore.useQuery(useMemo(() => queryDb(groupTables.members.orderBy('addedAt', 'asc')), []))
-  const myMemberId = members.find((m) => m.userId === me.userId)?.id ?? userStore.query(userTables.groups.where({ id: groupId }).first())?.myMemberId ?? null
-  const mySourceMemberId = moveFrom ? (sourceMembers.find((m) => m.userId === me.userId)?.id ?? userStore.query(userTables.groups.where({ id: moveFrom }).first())?.myMemberId ?? null) : myMemberId
+  const source = useGroupData(moveFrom ?? groupId)
+  const existing = useMemo(() => (expenseId ? source.expenses.find((e) => e.id === expenseId) : undefined), [source.expenses, expenseId])
+  const existingSplits = useMemo(() => (expenseId ? source.splits.filter((s) => s.expenseId === expenseId) : []), [source.splits, expenseId])
+  const sourceMembers = source.members
+  const myGroupsData = useUserData().groups
+  const myMemberId = members.find((m) => m.userId === me.userId)?.id ?? myGroupsData.find((g) => g.id === groupId)?.myMemberId ?? null
+  const mySourceMemberId = moveFrom ? (sourceMembers.find((m) => m.userId === me.userId)?.id ?? myGroupsData.find((g) => g.id === moveFrom)?.myMemberId ?? null) : myMemberId
   // source member → member here (same account, else same name); identity when not moving
   const mapId = (id: string): string | null => {
     if (!moveFrom) return id
@@ -213,7 +213,7 @@ const ExpenseForm = ({ groupId, txn, expenseId, moveFrom, canMove }: { groupId: 
       if (moveFrom && existing) {
         if (mySourceMemberId) deleteExpense(sourceStore, mySourceMemberId, existing.id)
         // my own bank transaction follows the expense (the hub's reconciler covers everyone else's)
-        const linked = existing.sourceTxnId ? userStore.query(userTables.transactions.where({ id: existing.sourceTxnId }).first()) : undefined
+        const linked = existing.sourceTxnId ? userView().transactions.find((x) => x.id === existing.sourceTxnId) : undefined
         if (linked) markTxnSplit(userStore, linked.id, groupId, id, myShare)
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
         toast(`Moved to ${info?.name ?? 'group'}`)

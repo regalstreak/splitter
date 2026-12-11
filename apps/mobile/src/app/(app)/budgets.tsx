@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { TextInput, View } from 'react-native'
 
 import { monthKey } from '../../lib/dates.ts'
-import { budgets$, useMonthSpend } from '../../lib/spend.ts'
+import { useBudgets, useMonthSpend } from '../../lib/spend.ts'
 import { useUserStore } from '../../lib/stores.ts'
 import { fonts, radius, useTheme } from '../../theme/index.tsx'
 import { Header, Screen, toast } from '../../ui/layout.tsx'
@@ -13,7 +13,7 @@ import { Divider, Progress, Text } from '../../ui/primitives.tsx'
 export default function Budgets() {
   const t = useTheme()
   const userStore = useUserStore()
-  const budgets = userStore.useQuery(budgets$)
+  const budgets = useBudgets()
   const spend = useMonthSpend(monthKey(Date.now()))
   const [drafts, setDrafts] = useState<Record<string, string>>({})
 

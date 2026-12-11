@@ -1,2 +1,2 @@
-/** Native: LiveStore's sync survives backgrounding; nothing to do. See lifecycle.web.ts. */
+/** Native: nothing to do; data syncs when the app comes to the foreground (lib/data.ts). */
 export const installSyncRecovery = () => {}

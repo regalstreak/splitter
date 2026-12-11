@@ -10,9 +10,9 @@ import { toast } from '../ui/layout.tsx'
 import { importTxn, pullInbox, setTxnStatus, splitTxnEqually } from './actions.ts'
 import { api, type InboxTxn } from './api.ts'
 import { usePrefs } from './prefs.ts'
-import { userTables } from '@splitter/schema'
 
 import { getUserStore } from './stores.ts'
+import { scheduleSync, syncNow, userView } from './data.ts'
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
@@ -97,8 +97,7 @@ const authoritativeTxn = async (hint: InboxTxn): Promise<InboxTxn | null> => {
   try {
     return (await api.inboxItem(hint.id)).txn
   } catch {
-    const userStore = await getUserStore()
-    const local = userStore.query(userTables.transactions.where({ id: hint.id }).first())
+    const local = userView().transactions.find((x) => x.id === hint.id)
     return local ? ({ ...hint, ...local } as InboxTxn) : null
   }
 }
@@ -108,7 +107,10 @@ type GroupPayload = { type: 'group'; groupId: string; recordId?: string }
 const handleResponse = async (response: Notifications.NotificationResponse) => {
   const data = response.notification.request.content.data as unknown as TxnPayload | GroupPayload | undefined
   if (data?.type === 'group') {
-    if (typeof data.groupId === 'string' && /^[A-Za-z0-9_-]{4,40}$/.test(data.groupId)) navigate(`/group/${data.groupId}`)
+    if (typeof data.groupId === 'string' && /^[A-Za-z0-9_-]{4,40}$/.test(data.groupId)) {
+      void syncNow()
+      navigate(`/group/${data.groupId}`)
+    }
     return
   }
   if (data?.type !== 'txn' || !data.txn) return
@@ -121,7 +123,7 @@ const handleResponse = async (response: Notifications.NotificationResponse) => {
   importTxn(userStore, txn)
   pullInbox().catch(() => {})
   // Only suggest groups the user actually belongs to.
-  if (data.suggestion && !userStore.query(userTables.groups.where({ id: data.suggestion.groupId }).first())) data.suggestion = null
+  if (data.suggestion && !userView().groups.some((g) => g.id === data.suggestion!.groupId)) data.suggestion = null
   switch (response.actionIdentifier) {
     case ACTION.splitSuggested: {
       if (!data.suggestion) break
@@ -193,6 +195,8 @@ export const useNotificationRouting = () => {
   useEffect(() => {
     const received = Notifications.addNotificationReceivedListener(() => {
       pullInbox().catch(() => {})
+      // a friend changed a group: fetch it now rather than at the next poll
+      scheduleSync(0)
     })
     return () => received.remove()
   }, [])

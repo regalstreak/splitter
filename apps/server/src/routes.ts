@@ -35,6 +35,7 @@ import {
   getMailConnection,
   getMailConnectionsByEmail,
   getUser,
+  ensureGroupAccess,
   isGroupMember,
   listUserGroups,
   pendingInbox,
@@ -61,6 +62,9 @@ import { storeClient } from './store-client.ts'
 import { ingestEmail, notifyTxn, type InboxTxn } from './ingest.ts'
 import { decrypt, encrypt, newInboundToken, randomToken, verifyPkce } from './security.ts'
 import { syncStub } from './sync.ts'
+import { authStateOf, commit, currentVersion, rowsSince } from './scopes.ts'
+import { notifyGroupActivity } from './group-notify.ts'
+import { groupScope, parseScope, userScope, type Command } from '@splitter/schema'
 
 type Vars = { userId: string; sessionId: string }
 type Ctx = Context<{ Bindings: Env; Variables: Vars }>
@@ -357,6 +361,9 @@ app.delete('/me', auth, async (c) => {
         .catch(() => {}),
     ),
   )
+  await c.env.DB.batch(
+    ['scope_rows', 'scope_versions', 'applied_commands'].map((t) => c.env.DB.prepare(`DELETE FROM ${t} WHERE scope = ?`).bind(userScope(userId))),
+  )
   await deleteUserData(c.env, userId)
   return c.json({ ok: true })
 })
@@ -623,4 +630,136 @@ app.post('/dev/renotify/:id', auth, async (c) => {
   const row = await c.env.DB.prepare('SELECT txn_json FROM inbox WHERE id = ? AND user_id = ?').bind(c.req.param('id')!, c.get('userId')).first<{ txn_json: string }>()
   if (!row) return c.json({ error: 'not found' }, 404)
   return c.json({ notified: await notifyTxn(c.env, c.get('userId'), JSON.parse(row.txn_json)) })
+})
+
+
+// ---- data: server-authoritative scopes (groups and private user data) ---------------------------
+
+/** Which scopes the caller may use. A never-seen group can be created by its first writer. */
+const canAccess = async (c: Ctx, scope: string, opts: { create?: boolean } = {}) => {
+  const userId = c.get('userId')
+  const p = parseScope(scope)
+  if (!p) return false
+  if (p.kind === 'user') return p.id === userId
+  if (!parseStoreId(`group-${p.id}`)) return false
+  if (await isGroupMember(c.env, p.id, userId)) return true
+  if (!opts.create || !(await rateLimit(c.env, `group-create:${userId}`, 30, 864e5))) return false
+  return ensureGroupAccess(c.env, p.id, userId)
+}
+
+/**
+ * GET /v2/sync?s=<scope>.<version>,…  → rows changed since each version.
+ * One query for all versions; rows only for scopes that moved.
+ */
+app.get('/v2/sync', auth, async (c) => {
+  const userId = c.get('userId')
+  const wanted = String(c.req.query('s') ?? '')
+    .split(',')
+    .filter(Boolean)
+    .slice(0, 100)
+    .map((x) => {
+      const i = x.lastIndexOf('.')
+      return { scope: i > 0 ? x.slice(0, i) : x, since: i > 0 ? Number(x.slice(i + 1)) || 0 : 0 }
+    })
+  const memberOf = new Set(
+    (await c.env.DB.prepare('SELECT group_id FROM group_members WHERE user_id = ?').bind(userId).all<{ group_id: string }>()).results.map((r) => r.group_id),
+  )
+  const allowed = wanted.filter(({ scope }) => {
+    const p = parseScope(scope)
+    return p && (p.kind === 'user' ? p.id === userId : memberOf.has(p.id))
+  })
+  const versions = new Map<string, number>()
+  if (allowed.length) {
+    const r = await c.env.DB.prepare(
+      `SELECT scope, MAX(version) AS v FROM scope_versions WHERE scope IN (${allowed.map(() => '?').join(',')}) GROUP BY scope`,
+    )
+      .bind(...allowed.map((a) => a.scope))
+      .all<{ scope: string; v: number }>()
+    for (const x of r.results) versions.set(x.scope, x.v)
+  }
+  const out: Record<string, { version: number; rows?: { tbl: string; id: string; data: unknown }[]; reset?: boolean; denied?: boolean }> = {}
+  for (const { scope, since } of wanted) {
+    if (!allowed.some((a) => a.scope === scope)) {
+      out[scope] = { version: 0, denied: true }
+      continue
+    }
+    const version = versions.get(scope) ?? 0
+    if (version === since) {
+      out[scope] = { version }
+      continue
+    }
+    // a client ahead of the server (data was reset) starts over
+    const reset = since > version
+    const rows = await rowsSince(c.env, scope, reset ? 0 : since)
+    out[scope] = { version, reset: reset || undefined, rows: rows.map((r) => ({ tbl: r.tbl, id: r.id, data: r.data === null ? null : JSON.parse(r.data) })) }
+  }
+  return c.json({ scopes: out, groups: [...memberOf] })
+})
+
+/** POST /v2/commands { scope, commands: [{ id, name, args }] } → per-command result + new version. */
+app.post('/v2/commands', auth, bodyLimit({ maxSize: 1024 * 1024 }), async (c) => {
+  const userId = c.get('userId')
+  const b = await body<{ scope: string; commands: Command[] }>(c)
+  const scope = String(b.scope ?? '')
+  const commands = (Array.isArray(b.commands) ? b.commands : [])
+    .filter((x) => x && typeof x.id === 'string' && x.id.length >= 8 && x.id.length <= 64 && typeof x.name === 'string' && x.args && typeof x.args === 'object')
+    .slice(0, 500)
+  if (!commands.length) return c.json({ error: 'No commands' }, 400)
+  const creating = commands[0]!.name === 'v1.GroupCreated'
+  if (!(await canAccess(c, scope, { create: creating }))) return c.json({ error: 'Not a member of this group' }, 403)
+  await enforceRateLimit(c.env, `commands:${userId}`, 600, 60e3)
+  const outcome = await commit(c.env, scope, userId, commands)
+  const p = parseScope(scope)!
+  if (p.kind === 'group' && outcome.applied.length) {
+    // after the write is stored: tell the other people involved
+    const groupName = outcome.applied.find((x) => x.name === 'v1.GroupCreated' || (x.name === 'v1.GroupUpdated' && x.args.name))?.args.name
+    if (typeof groupName === 'string') await setGroupName(c.env, p.id, groupName.slice(0, 80)).catch(() => {})
+    c.executionCtx.waitUntil(
+      notifyGroupActivity(c.env, p.id, userId, outcome.applied, authStateOf(outcome.doc)).catch((e) => console.error('group notify failed', e)),
+    )
+  }
+  return c.json({ version: outcome.version, results: outcome.results })
+})
+
+/** Current version of one scope (cheap check). */
+app.get('/v2/version/:scope', auth, async (c) => {
+  const scope = c.req.param('scope')!
+  if (!(await canAccess(c, scope))) return c.json({ error: 'Forbidden' }, 403)
+  return c.json({ version: await currentVersion(c.env, scope) })
+})
+
+
+// ---- admin: one-off LiveStore → D1 migration ------------------------------------------------------
+
+/**
+ * POST /admin/migrate?kind=group|user&offset=0&limit=20[&force=1]
+ * Replays each store's LiveStore event history (from its sync Durable Object) into its D1 scope.
+ * Skips scopes that already have data unless force=1. Header: x-admin-secret.
+ */
+app.post('/admin/migrate', async (c) => {
+  const secret = c.env.ADMIN_SECRET
+  if (!secret || c.req.header('x-admin-secret') !== secret) return c.json({ error: 'Not found' }, 404)
+  const kind = c.req.query('kind') === 'user' ? 'user' : 'group'
+  const offset = Number(c.req.query('offset') ?? 0) || 0
+  const limit = Math.min(Number(c.req.query('limit') ?? 20) || 20, 50)
+  const force = c.req.query('force') === '1'
+  const ids = (
+    await c.env.DB.prepare(`SELECT id FROM ${kind === 'group' ? 'groups_registry' : 'users'} ORDER BY id LIMIT ? OFFSET ?`).bind(limit, offset).all<{ id: string }>()
+  ).results.map((r) => r.id)
+  const done: { id: string; events: number; version?: number; skipped?: string }[] = []
+  for (const id of ids) {
+    const scope = kind === 'group' ? groupScope(id) : userScope(id)
+    if (!force && (await currentVersion(c.env, scope)) > 0) {
+      done.push({ id, events: 0, skipped: 'already migrated' })
+      continue
+    }
+    const events = await syncStub(c.env, `${kind}-${id}`).exportEvents()
+    if (!events.length) {
+      done.push({ id, events: 0, skipped: 'empty' })
+      continue
+    }
+    const out = await commit(c.env, scope, 'system', events.map((e) => ({ id: `lv-${e.seq}`, name: e.name, args: e.args })), { trusted: true })
+    done.push({ id, events: events.length, version: out.version })
+  }
+  return c.json({ kind, offset, count: ids.length, next: ids.length === limit ? offset + limit : null, done })
 })

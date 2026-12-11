@@ -1,6 +1,5 @@
-import { queryDb } from '@livestore/livestore'
 import { isValidVpa } from '@splitter/core'
-import { groupEvents, groupTables } from '@splitter/schema'
+import { groupEvents } from '@splitter/schema'
 import { router, useLocalSearchParams } from 'expo-router'
 import { Suspense, useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Alert, View } from 'react-native'
@@ -10,6 +9,7 @@ import { addMember, leaveGroup } from '../../../../lib/actions.ts'
 import { api } from '../../../../lib/api.ts'
 import { useGroupSummary } from '../../../../lib/hub.tsx'
 import { useGroupStore } from '../../../../lib/stores.ts'
+import { useGroupData } from '../../../../lib/data.ts'
 import { useTheme } from '../../../../theme/index.tsx'
 import { Header, Screen, toast } from '../../../../ui/layout.tsx'
 import { Avatar, Button, Card, Divider, IconButton, Input, SectionHeader, Text, Toggle } from '../../../../ui/primitives.tsx'
@@ -37,7 +37,7 @@ const GroupSettings = ({ id }: { id: string }) => {
   const [editing, setEditing] = useState<string | null>(null)
   const [editVpa, setEditVpa] = useState('')
   const me = summary?.myMemberId
-  const info = store.useQuery(useMemo(() => queryDb(groupTables.info.first(), { label: 'settingsInfo' }), []))
+  const info = useGroupData(id).info
   if (!summary || !me) return <Header title="Settings" />
   // Mirrors the server rules (apps/server/src/authz.ts) so we never offer an action it would reject.
   const isCreator = info?.createdBy === me

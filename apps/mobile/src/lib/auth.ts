@@ -11,7 +11,7 @@ import { kv } from './prefs.ts'
 import { openOAuthPopup } from './webAuth.ts'
 import { useSession } from './session.ts'
 import { wipeLocalData } from './platform/adapter'
-import { resetStores } from './stores.ts'
+import { clearData } from './data.ts'
 
 export const device = () => ({ name: Device.deviceName ?? Device.modelName ?? Platform.OS, platform: Platform.OS })
 
@@ -118,7 +118,7 @@ export const signOut = async (opts: { everywhere?: boolean; skipServer?: boolean
     }
   }
   await useSession.getState().signOut()
-  await resetStores(s.userId)
+  clearData(s.userId)
   kv.set(PENDING_WIPE, [...new Set([...kv.get<string[]>(PENDING_WIPE, []), s.userId])])
   await completePendingWipes()
   // Web: the sync workers can still hold the database files open, so the wipe may not finish

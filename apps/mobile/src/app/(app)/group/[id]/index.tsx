@@ -1,6 +1,4 @@
-import { queryDb } from "@livestore/livestore";
 import { categoryOf, formatMoney } from "@splitter/core";
-import { groupTables } from "@splitter/schema";
 import { router, useLocalSearchParams } from "expo-router";
 import { Suspense, useMemo, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
@@ -11,7 +9,7 @@ import { shareInvite } from "../../../../features/invite.ts";
 import { monthKey, monthLabel } from "../../../../lib/dates.ts";
 import { useGroupSummary } from "../../../../lib/hub.tsx";
 import { usePrefs } from "../../../../lib/prefs.ts";
-import { useGroupStore } from "../../../../lib/stores.ts";
+import { useGroupData } from "../../../../lib/data.ts";
 import { fonts, useTheme } from "../../../../theme/index.tsx";
 import { GroupCover } from "../../../../ui/art.tsx";
 import { useAsideColumn, useDesktopPage } from "../../../../ui/desktop.tsx";
@@ -29,21 +27,6 @@ import {
   hoverWash,
   Text,
 } from "../../../../ui/primitives.tsx";
-
-const expenses$ = queryDb(
-  groupTables.expenses.where({ deletedAt: null }).orderBy("spentAt", "desc"),
-  { label: "groupExpenses" },
-);
-const splits$ = queryDb(groupTables.splits, { label: "groupSplits" });
-const groupInfo$ = queryDb(groupTables.info.first(), {
-  label: "groupScreenInfo",
-});
-const settlements$ = queryDb(
-  groupTables.settlements
-    .where({ deletedAt: null })
-    .orderBy("settledAt", "desc"),
-  { label: "groupSettlements" },
-);
 
 export default function GroupScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -96,12 +79,18 @@ const listNames = (names: string[]) =>
 
 const GroupDetail = ({ id }: { id: string }) => {
   const t = useTheme();
-  const store = useGroupStore(id);
+  const data = useGroupData(id);
   const summary = useGroupSummary(id);
-  const expenses = store.useQuery(expenses$);
-  const splits = store.useQuery(splits$);
-  const settlements = store.useQuery(settlements$);
-  const groupCreator = store.useQuery(groupInfo$)?.createdBy;
+  const expenses = useMemo(
+    () => data.expenses.filter((e) => e.deletedAt === null).sort((a, b) => b.spentAt - a.spentAt),
+    [data.expenses],
+  );
+  const splits = data.splits;
+  const settlements = useMemo(
+    () => data.settlements.filter((s) => s.deletedAt === null).sort((a, b) => b.settledAt - a.settledAt),
+    [data.settlements],
+  );
+  const groupCreator = data.info?.createdBy;
   const hide = usePrefs((s) => s.hideAmounts);
   const [tabState, setTab] = useState<"expenses" | "balances" | "activity">(
     "expenses",
