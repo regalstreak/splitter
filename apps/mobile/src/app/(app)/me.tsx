@@ -21,6 +21,7 @@ import { useTheme } from '../../theme/index.tsx'
 import { Header, Screen, toast } from '../../ui/layout.tsx'
 import { seedBusyGroup, seedTransactions } from '../../lib/stress.ts'
 import { rise } from '../../ui/motion.ts'
+import { AppVersionSection } from '../../features/appVersion.tsx'
 import { AssistantsSection } from '../../features/assistants.tsx'
 import { LegalFooter } from '../../features/legal.tsx'
 import { Avatar, Button, Divider, Input, Row, SectionHeader, Segmented, Text, Tile, Toggle } from '../../ui/primitives.tsx'
@@ -229,6 +230,8 @@ export default function Me() {
       ) : null}
 
       <AssistantsSection />
+
+      <AppVersionSection />
 
       <SectionHeader title="Account" />
       {identities.length ? (

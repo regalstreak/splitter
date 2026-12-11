@@ -1,3 +1,4 @@
+import * as Application from 'expo-application'
 import * as Updates from 'expo-updates'
 import { useEffect } from 'react'
 import { AppState, Platform } from 'react-native'
@@ -27,3 +28,53 @@ export const useOtaUpdates = () => {
     return () => sub.remove()
   }, [])
 }
+
+const RELEASES = 'https://api.github.com/repos/regalstreak/splitter/releases/latest'
+export const APK_URL = 'https://github.com/regalstreak/splitter/releases/latest/download/splitter.apk'
+
+/** "1.2.10" > "1.2.9"; anything unparsable counts as 0. */
+export const newerThan = (a: string, b: string) => {
+  const pa = a.replace(/^v/, '').split('.').map((n) => parseInt(n, 10) || 0)
+  const pb = b.replace(/^v/, '').split('.').map((n) => parseInt(n, 10) || 0)
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0)
+    if (d) return d > 0
+  }
+  return false
+}
+
+/** What's running: the installed app (store/APK) version and the over-the-air bundle on top of it. */
+export const versionInfo = () => {
+  const native = Application.nativeApplicationVersion ?? '0.0.0'
+  const build = Application.nativeBuildVersion ?? ''
+  const ota = Updates.isEnabled && !Updates.isEmbeddedLaunch && Updates.updateId ? Updates.updateId.slice(0, 8) : null
+  return { native, build, ota, otaDate: ota ? Updates.createdAt : null, channel: Updates.channel ?? null }
+}
+
+/**
+ * A newer installable app on the GitHub release (the Android APK). Only native changes (new
+ * permissions, libraries) need this; everything else arrives over the air. iOS updates come
+ * through TestFlight / the App Store, so this is Android only.
+ */
+export const checkNativeUpdate = async (): Promise<{ version: string } | null> => {
+  if (Platform.OS !== 'android') return null
+  try {
+    const res = await fetch(RELEASES, { headers: { accept: 'application/vnd.github+json' } })
+    if (!res.ok) return null
+    const { tag_name } = (await res.json()) as { tag_name?: string }
+    return tag_name && newerThan(tag_name, versionInfo().native) ? { version: tag_name.replace(/^v/, '') } : null
+  } catch {
+    return null
+  }
+}
+
+/** Check for an over-the-air update now and download it. True when one is ready (restart to apply). */
+export const fetchOtaNow = async () => {
+  if (Platform.OS === 'web' || __DEV__ || !Updates.isEnabled) return false
+  const r = await Updates.checkForUpdateAsync()
+  if (!r.isAvailable) return false
+  await Updates.fetchUpdateAsync()
+  return true
+}
+
+export const restartToUpdate = () => Updates.reloadAsync()
