@@ -4,7 +4,7 @@ import * as Device from 'expo-device'
 import * as Notifications from 'expo-notifications'
 import { router } from 'expo-router'
 import { useEffect } from 'react'
-import { AppState, Platform } from 'react-native'
+import { Platform } from 'react-native'
 
 import { toast } from '../ui/layout.tsx'
 import { importTxn, pullInbox, setTxnStatus, splitTxnEqually } from './actions.ts'
@@ -163,7 +163,7 @@ Notifications.getLastNotificationResponseAsync()
   .then(enqueue)
   .catch(() => {})
 
-/** Mount once when signed in: handles taps / action buttons (incl. cold start) and refreshes the inbox. */
+/** Mount once when signed in: handles taps / action buttons (incl. cold start). */
 export const useNotificationRouting = () => {
   const last = Notifications.useLastNotificationResponse()
   useEffect(() => enqueue(last), [last])
@@ -183,21 +183,11 @@ export const useNotificationRouting = () => {
     }
   }, [])
 
+  // A push means the server just parsed a transaction: fetch it now (lib/inbox.ts polls otherwise).
   useEffect(() => {
     const received = Notifications.addNotificationReceivedListener(() => {
       pullInbox().catch(() => {})
     })
-    const appState = AppState.addEventListener('change', (s) => {
-      if (s === 'active') pullInbox().catch(() => {})
-    })
-    pullInbox().catch(() => {})
-    const interval = setInterval(() => {
-      if (AppState.currentState === 'active') pullInbox().catch(() => {})
-    }, 45_000)
-    return () => {
-      received.remove()
-      appState.remove()
-      clearInterval(interval)
-    }
+    return () => received.remove()
   }, [])
 }

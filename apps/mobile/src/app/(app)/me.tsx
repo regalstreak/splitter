@@ -11,7 +11,7 @@ import Animated from 'react-native-reanimated'
 import { pullInbox } from '../../lib/actions.ts'
 import { api, type SessionRow } from '../../lib/api.ts'
 import { API_URL } from '../../lib/config.ts'
-import { registerForPush } from '../../lib/notifications'
+import { openNotifyPrompt } from '../../features/notifyPrompt.tsx'
 import { usePrefs } from '../../lib/prefs.ts'
 import { deleteAccount, signOut } from '../../lib/auth.ts'
 import { relative } from '../../lib/dates.ts'
@@ -86,11 +86,7 @@ export default function Me() {
     toast('Profile saved')
   }
 
-  const enableNotifications = async () => {
-    const r = await registerForPush(true)
-    setNotif(r.status)
-    toast(r.token ? 'Notifications on. One tap to split.' : (r.reason ?? `Permission ${r.status}`), r.token ? 'checkmark-circle' : 'information-circle')
-  }
+  const enableNotifications = () => openNotifyPrompt((granted) => setNotif(granted ? 'granted' : 'denied'))
 
   const toggleLock = async (v: boolean) => {
     if (v) {

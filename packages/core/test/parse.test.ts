@@ -218,3 +218,16 @@ describe('parseTransactionEmail', () => {
     expect(r).toMatchObject({ amount: 45000, merchant: 'Starbucks Coffee', category: 'eating_out' })
   })
 })
+
+describe('date without a time', () => {
+  const text = 'Dear Customer, Rs.1.00 has been debited from account 2155 to VPA ******2150@ptyes on 11-12-26. Your UPI transaction reference number is 534512345678.'
+  const from = 'HDFC Bank InstaAlerts <alerts@hdfcbank.bank.in>'
+  it('uses the arrival time when the alert names the same day', () => {
+    const arrived = Date.UTC(2026, 11, 11, 11, 20, 0) // 16:50 IST
+    expect(parseTransactionEmail({ from, subject: 'UPI txn', text, date: arrived })?.occurredAt).toBe(arrived)
+  })
+  it('keeps the named day (at noon IST) when the email arrives later', () => {
+    const arrived = Date.UTC(2026, 11, 13, 4, 0, 0)
+    expect(parseTransactionEmail({ from, subject: 'UPI txn', text, date: arrived })?.occurredAt).toBe(Date.UTC(2026, 11, 11, 6, 30, 0))
+  })
+})

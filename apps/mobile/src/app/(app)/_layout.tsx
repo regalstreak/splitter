@@ -8,6 +8,8 @@ import { ActivityIndicator, AppState, View } from 'react-native'
 import { reconcileRemovedGroups, syncHintsWithGroups } from '../../lib/actions.ts'
 import { api, useOnline } from '../../lib/api.ts'
 import { GroupsHub, myGroups$, useHub } from '../../lib/hub.tsx'
+import { NotifyPromptSheet, useAutoNotifyPrompt } from '../../features/notifyPrompt.tsx'
+import { useInboxPull } from '../../lib/inbox.ts'
 import { registerCategories, registerForPush, useNotificationRouting } from '../../lib/notifications'
 import { usePrefs } from '../../lib/prefs.ts'
 import { signOut } from '../../lib/auth.ts'
@@ -61,6 +63,9 @@ const SignedIn = ({ children }: { children: ReactNode }) => {
   }, [loadedCount])
 
   useNotificationRouting()
+  useInboxPull()
+  // Explain split-from-notification before the OS asks, once the app has something to show.
+  useAutoNotifyPrompt(true)
 
   // Groups we were removed from elsewhere disappear here too.
   useEffect(() => {
@@ -142,6 +147,7 @@ export default function AppLayout() {
               ))}
             </Stack>
           </DesktopShell>
+          <NotifyPromptSheet />
         </LockGate>
       </SignedIn>
     </Suspense>

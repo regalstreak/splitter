@@ -123,7 +123,10 @@ const IST_OFFSET_MS = 5.5 * 3600 * 1000
 const fixYear = (y: number) => (y < 100 ? 2000 + y : y)
 
 /** Parse the first date (+ optional time) in the text, interpreting it as IST. */
-export const findDate = (text: string): number | null => {
+export const findDate = (text: string): number | null => findDateDetail(text)?.value ?? null
+
+/** Like findDate, plus whether the text gave a time (otherwise the time is noon IST). */
+const findDateDetail = (text: string): { value: number; hasTime: boolean } | null => {
   const time = (rest: string) => {
     const t = /^[^\d\n]{0,12}?(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(am|pm)?/i.exec(rest)
     if (!t) return { h: 12, m: 0, s: 0, found: false }
@@ -133,8 +136,8 @@ export const findDate = (text: string): number | null => {
   }
   const make = (y: number, mo: number, d: number, rest: string) => {
     if (mo < 0 || mo > 11 || d < 1 || d > 31) return null
-    const { h, m, s } = time(rest)
-    return Date.UTC(fixYear(y), mo, d, h, m, s) - IST_OFFSET_MS
+    const { h, m, s, found } = time(rest)
+    return { value: Date.UTC(fixYear(y), mo, d, h, m, s) - IST_OFFSET_MS, hasTime: found }
   }
   const patterns: [RegExp, (m: RegExpExecArray) => [number, number, number]][] = [
     [/\b(\d{4})-(\d{2})-(\d{2})\b/, (m) => [Number(m[1]), Number(m[2]) - 1, Number(m[3])]],
@@ -142,16 +145,18 @@ export const findDate = (text: string): number | null => {
     [/\b(\d{1,2})[- ]?([A-Za-z]{3,4})[a-z]*[-, ]+?(\d{2,4})\b/, (m) => [Number(m[3]), MONTHS[m[2]!.toLowerCase().slice(0, m[2]!.toLowerCase() === 'sept' ? 4 : 3)] ?? -1, Number(m[1])]],
     [/\b([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(\d{4})\b/, (m) => [Number(m[3]), MONTHS[m[1]!.toLowerCase().slice(0, 3)] ?? -1, Number(m[2])]],
   ]
-  let best: { index: number; value: number } | null = null
+  let best: { index: number; value: number; hasTime: boolean } | null = null
   for (const [re, pick] of patterns) {
     const m = re.exec(text)
     if (!m) continue
     const [y, mo, d] = pick(m)
-    const value = make(y, mo, d, text.slice(m.index + m[0].length))
-    if (value !== null && (!best || m.index < best.index)) best = { index: m.index, value }
+    const made = make(y, mo, d, text.slice(m.index + m[0].length))
+    if (made !== null && (!best || m.index < best.index)) best = { index: m.index, ...made }
   }
-  return best?.value ?? null
+  return best ? { value: best.value, hasTime: best.hasTime } : null
 }
+
+const istDay = (ms: number) => Math.floor((ms + IST_OFFSET_MS) / 864e5)
 
 const findLast4 = (text: string): string | undefined => {
   const m =
@@ -228,8 +233,11 @@ export const parseTransactionEmail = (email: EmailInput): ParsedTxn | null => {
 
   if (direction === 'credit' && isCard && !/refund|revers|cashback/i.test(text) && (merchant === 'Unknown' || /bank|card/i.test(merchant))) merchant = 'Card payment received'
 
-  const found = findDate(text)
-  const occurredAt = found !== null && Math.abs(found - email.date) < 45 * 864e5 ? found : email.date
+  // A date without a time ("on 11-12-26") is the day the email arrived: its arrival time is the
+  // closest thing to when it happened, better than an invented noon.
+  const found = findDateDetail(text)
+  const occurredAt =
+    found === null || Math.abs(found.value - email.date) >= 45 * 864e5 || (!found.hasTime && istDay(found.value) === istDay(email.date)) ? email.date : found.value
 
   const reference = /(?:ref(?:erence)?(?:\s*(?:no|number|#))?\.?|UPI:|RRN)\s*(?:is\s*)?[:\-]?\s*(\d{6,})/i.exec(text)?.[1]
 
