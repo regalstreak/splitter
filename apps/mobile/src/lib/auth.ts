@@ -121,6 +121,10 @@ export const signOut = async (opts: { everywhere?: boolean; skipServer?: boolean
   await resetStores(s.userId)
   kv.set(PENDING_WIPE, [...new Set([...kv.get<string[]>(PENDING_WIPE, []), s.userId])])
   await completePendingWipes()
+  // Web: the sync workers can still hold the database files open, so the wipe may not finish
+  // until they're gone. A full reload ends them; the wipe then completes at startup, before any
+  // sign-in can reopen the old data.
+  if (Platform.OS === 'web' && kv.get<string[]>(PENDING_WIPE, []).length) location.replace('/onboarding')
 }
 
 /** Permanently delete the account on the server, then sign out and erase local data. */
