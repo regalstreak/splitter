@@ -116,7 +116,7 @@ export const ForwardSetup = ({ status, email, onChanged }: { status: MailStatus;
   const t = useTheme()
   const feed = useFeed()
   const [, bump] = useState(0)
-  const [busy, setBusy] = useState<'reset' | 'rotate' | null>(null)
+  const [busy, setBusy] = useState(false)
   const mark = (key: string) => {
     kv.set(key, true)
     bump((n) => n + 1)
@@ -136,35 +136,26 @@ export const ForwardSetup = ({ status, email, onChanged }: { status: MailStatus;
   const current = steps.indexOf(false)
   const state = (i: number): State => (steps[i] ? 'done' : i === current ? 'active' : 'todo')
 
-  const reset = async (newAddress: boolean) => {
-    setBusy(newAddress ? 'rotate' : 'reset')
+  const startOver = async () => {
+    setBusy(true)
     try {
-      const r = await api.forwardingReset(newAddress)
+      const r = await api.forwardingReset()
       clearLocalTicks(r.resetAt)
-      toast(newAddress ? 'New address ready. Set it up in Gmail again.' : 'Setup reset. Start again from step 1.')
+      toast('New address ready. Start again from step 1.')
       onChanged()
     } catch (e) {
       toast(e instanceof ApiError ? e.message : 'Could not reset. Try again.')
     } finally {
-      setBusy(null)
+      setBusy(false)
     }
   }
-  const confirmReset = () =>
+  const confirmStartOver = () =>
     Alert.alert(
       'Start setup over?',
-      'Use this if you removed your Splitter address in Gmail and want to add it again. Your address stays the same, and transactions already imported stay.',
+      'You’ll get a new Splitter address and set it up in Gmail again. Mail sent to your current address will be ignored, so remove it and its filter from Gmail. Transactions already imported stay.',
       [
         { text: 'Cancel', style: 'cancel' },
-        { text: 'Start over', onPress: () => reset(false) },
-      ],
-    )
-  const confirmRotate = () =>
-    Alert.alert(
-      'Get a new address?',
-      'Mail sent to your current Splitter address will be ignored from now on, so any Gmail forwarding or filter using it stops bringing in transactions. You then set up the new address in Gmail. Transactions already imported stay.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'New address', style: 'destructive', onPress: () => reset(true) },
+        { text: 'Start over', onPress: startOver },
       ],
     )
 
@@ -309,12 +300,9 @@ export const ForwardSetup = ({ status, email, onChanged }: { status: MailStatus;
       <View style={{ gap: 10, paddingTop: 14, borderTopWidth: 1, borderTopColor: t.border }}>
         <Text variant="caption" tone="tertiary">
           To stop forwarding, delete the filter and remove your Splitter address in{' '}
-          <L href={gmailUrl(email, 'settings/fwdandpop')}>Gmail forwarding settings</L>. Changed something in Gmail? Start over to walk through the steps again.
+          <L href={gmailUrl(email, 'settings/fwdandpop')}>Gmail forwarding settings</L>. To set it up again, start over with a new address.
         </Text>
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          <Button title="Start over" icon="refresh-outline" size="md" variant="secondary" style={{ flex: 1 }} loading={busy === 'reset'} disabled={busy !== null} onPress={confirmReset} />
-          <Button title="New address" icon="swap-horizontal-outline" size="md" variant="secondary" style={{ flex: 1 }} loading={busy === 'rotate'} disabled={busy !== null} onPress={confirmRotate} />
-        </View>
+        <Button title="Start over" icon="refresh-outline" size="md" variant="secondary" loading={busy} onPress={confirmStartOver} />
       </View>
     </Card>
   )

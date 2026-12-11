@@ -12,6 +12,7 @@ import {
   emailConfigured,
   enforceRateLimit,
   issueAuthCode,
+  rateLimit,
   listIdentities,
   listSessions,
   resolveIdentity,
@@ -22,7 +23,6 @@ import {
   verifyAppleToken,
   verifyEmailOtp,
   type Device,
-  rateLimit,
 } from './auth.ts'
 import {
   ackInbox,
@@ -494,25 +494,20 @@ app.get('/mail', auth, async (c) => {
 })
 
 /**
- * Start mail-forwarding setup over: forget Gmail's confirmation code and mark the time, so the
- * checklist shows again (e.g. the user removed the address in Gmail and is adding it back).
- * `newAddress` also replaces the forwarding address; mail to the old one is dropped from then on.
+ * Start mail-forwarding setup over with a fresh address: forget Gmail's confirmation code, issue a
+ * new inbound token (mail to the old address is dropped from now on) and mark the time, so the
+ * checklist shows again on every device.
  */
 app.post('/mail/forwarding/reset', auth, async (c) => {
   const userId = c.get('userId')
-  const b = await body<{ newAddress?: boolean }>(c)
+  if (!(await rateLimit(c.env, `fwd-reset:${userId}`, 5, 864e5))) return c.json({ error: 'You’ve started over a few times today. Try again tomorrow.' }, 429)
   const now = Date.now()
-  const stmts = [
+  const token = newInboundToken()
+  await c.env.DB.batch([
     c.env.DB.prepare('DELETE FROM forwarding_codes WHERE user_id = ?').bind(userId),
-    c.env.DB.prepare('UPDATE users SET forwarding_reset_at = ?, updated_at = ? WHERE id = ?').bind(now, now, userId),
-  ]
-  if (b.newAddress === true) {
-    if (!(await rateLimit(c.env, `fwd-rotate:${userId}`, 5, 864e5))) return c.json({ error: 'Too many new addresses today. Try again tomorrow.' }, 429)
-    stmts.push(c.env.DB.prepare('UPDATE users SET inbound_token = ? WHERE id = ?').bind(newInboundToken(), userId))
-  }
-  await c.env.DB.batch(stmts)
-  const user = await getUser(c.env, userId)
-  return c.json({ address: `t_${user!.inbound_token}@${c.env.INBOUND_EMAIL_DOMAIN}`, resetAt: now })
+    c.env.DB.prepare('UPDATE users SET inbound_token = ?, forwarding_reset_at = ?, updated_at = ? WHERE id = ?').bind(token, now, now, userId),
+  ])
+  return c.json({ address: `t_${token}@${c.env.INBOUND_EMAIL_DOMAIN}`, resetAt: now })
 })
 
 /** Step 1 of connecting Gmail: a short-lived, pre-authorised state bound to this user + PKCE. */
