@@ -1,5 +1,86 @@
 # Going to production
 
+## How a release works
+
+Every push to `main` that touches the app runs `.github/workflows/release.yml`:
+
+| What changed | What happens | Who gets it |
+|---|---|---|
+| JS only (screens, logic) | over-the-air update on the `production` branch | everyone: Play, App Store/TestFlight and APK installs, on their next launch (twice: download, then apply) |
+| Native (new library, permission, `app.json`) | version bump + GitHub release, then **store builds on EAS**: iOS → TestFlight automatically; Android `.aab` → Play internal track (once `PLAY_SUBMIT=1`); plus the GitHub APK | testers once the build is processed; store users after you promote it |
+
+Build profiles (`apps/mobile/eas.json`): `production` (store builds, channel `production`),
+`apk` (same app as an installable APK for GitHub, channel `apk`), `development`. The old `preview`
+profile is gone; its channel, like `apk`, reads the `production` update branch, so one publish
+reaches every install. `eas.json` is excluded from the native fingerprint (`.fingerprintignore`),
+so changing build or submit settings doesn't cut installed apps off updates.
+
+By hand: `npx eas-cli build -p ios --profile production --auto-submit` (→ TestFlight),
+`npx eas-cli build -p android --profile production` (→ `.aab`), or run the workflow with
+"store builds" ticked. TestFlight builds expire after 90 days: start a store build at least that
+often even without native changes.
+
+## Store launch: what's left (only the account owners can do these)
+
+**Reviewer account** (both stores ask for it): email `reviewer@gosplitter.com`, code `240415`.
+Sign-in: "Continue with email" → enter the email → enter the code. It has a demo trip group and
+a month of spends. (Server secret `REVIEW_LOGIN`.)
+
+### iOS: public TestFlight (Apple team SBX85HC7ML, account holder: Dhaiwat)
+1. App Store Connect → Splitter → **TestFlight → Test Information**: beta app description,
+   feedback email `support@gosplitter.com`, marketing URL `https://gosplitter.com`, privacy
+   policy URL `https://gosplitter.com/privacy`.
+2. **Beta App Review Information**: contact name/email/phone; "Sign-in required" on, with the
+   reviewer account above and the sign-in steps as notes.
+3. **External Testing → +** new group "Public" → add the latest build → **Submit for Review**
+   (first build of each version is reviewed, usually within a day).
+4. Once approved: in the group, **Enable Public Link** (up to 10,000 testers) and share it.
+   Turn on automatic distribution so later builds of the same version go out without review.
+5. Internal testers (team members, no review): **Internal Testing** group with automatic
+   distribution; each tester must be an App Store Connect user and use that Apple ID in TestFlight.
+6. Before the App Store itself: **App Privacy** questionnaire (same answers as Play's Data
+   safety below), screenshots (6.9" and 6.5"), description, keywords, support URL, category
+   Finance, age rating.
+
+### Android: Google Play
+1. Play Console developer account. **If it's a personal account made after Nov 2023, Google
+   requires a closed test with at least 12 testers for 14 days before production**; an
+   organisation account (needs a D-U-N-S number) skips that.
+2. Create the app: name Splitter, package `me.neilagarwal.splitter`, free, app.
+3. **App signing**: choose to use your own key ("Export and upload a key from Java keystore") with
+   `.secrets/splitter-android.jks` (same key EAS signs with). That keeps app links working
+   (`ANDROID_CERT_SHA256` already matches) and lets people move between the Play and GitHub
+   installs. If you let Google generate the key instead, add Play's app-signing SHA-256 to
+   `ANDROID_CERT_SHA256` (comma-separated) in `apps/server/wrangler.jsonc` and deploy.
+4. **First upload by hand** (Google requires it): download the `.aab` from the latest EAS
+   production build (expo.dev → builds) → Testing → Internal testing → Create release → upload.
+5. **Automatic uploads after that**: Google Cloud project `gosplitter-app` → IAM → Service accounts
+   → create one → Keys → JSON. Play Console → Users and permissions → invite its email with
+   release permissions for Splitter. Then `npx eas-cli credentials -p android` → production →
+   Google Service Account → upload the JSON. Finally GitHub → repo Settings → Variables →
+   `PLAY_SUBMIT` = `1`. Builds then land on the internal track as drafts; once the app has been
+   published once, change `releaseStatus` in `eas.json` from `draft` to `completed`.
+6. **App content** (Policy → App content):
+   - Privacy policy: `https://gosplitter.com/privacy`
+   - App access: restricted → the reviewer account above
+   - Ads: no. Target audience: 18+. Content rating: questionnaire (utility/finance, no
+     violence; users share text only within their own groups)
+   - Financial features: expense splitting and personal spend tracking; no loans, payments,
+     banking or crypto (UPI "pay" opens the user's own UPI app)
+   - Account deletion URL: `https://gosplitter.com/delete-account` (in-app: Me → Delete account)
+   - Data safety: collects name, email, user IDs (account); financial info (transactions,
+     expenses); emails (bank alert emails forwarded to us, parsed then discarded); device IDs
+     (push token). All for app functionality, encrypted in transit, deletable on request, not
+     sold or shared for ads.
+7. Store listing: short description (80 chars), full description, 512×512 icon, 1024×500
+   feature graphic, at least 2 phone screenshots, category Finance, email `support@gosplitter.com`.
+8. Promote: internal → closed testing (see 1) → production.
+
+### Optional
+- `LEGAL_ENTITY` (server var) is empty, so the policy says "run by the Splitter team". Stores are
+  happier with a named person or company, e.g. the developer account holder.
+
+
 Everything below the line "you provide" is built and tested locally; what's left needs accounts,
 keys or decisions that only the owner can make.
 
@@ -41,5 +122,5 @@ keys or decisions that only the owner can make.
 ## App identifiers
 - Android package / iOS bundle ID: `me.neilagarwal.splitter` (was `com.regalstreak.splitter`, now retired).
 - EAS project `@dhaiwat10/splitter`. Android release keystore: `.secrets/splitter-android.jks` (+ `.keystore.txt`), also uploaded to EAS as "Splitter release key". Its SHA-256 is `ANDROID_CERT_SHA256` in wrangler.jsonc.
-- iOS: Apple team SBX85HC7ML (Dhaiwat Pandya, Individual). The new bundle ID needs an App ID + profile from the first `eas build -p ios` (Apple login) and a new App Store Connect app; put its id back in eas.json `submit.production.ios.ascAppId`.
+- iOS: Apple team SBX85HC7ML (Dhaiwat Pandya, Individual). App Store Connect app id 6846098796 (`submit.production.ios.ascAppId` in eas.json); EAS holds the signing certificate, profile, push key and an App Store Connect API key for submissions.
 

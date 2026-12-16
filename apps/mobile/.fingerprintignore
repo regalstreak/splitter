@@ -1,0 +1,3 @@
+# EAS build/submit settings (eas.json) are not native code. Without this, editing a submit
+# setting would change the runtime fingerprint and cut installed apps off over-the-air updates.
+eas.json

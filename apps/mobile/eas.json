@@ -13,16 +13,6 @@
       },
       "channel": "development"
     },
-    "preview": {
-      "distribution": "internal",
-      "env": {
-        "EXPO_PUBLIC_API_URL": "https://api.gosplitter.com",
-        "APP_VARIANT": "production",
-        "APP_DOMAIN": "gosplitter.com"
-      },
-      "channel": "preview",
-      "autoIncrement": true
-    },
     "production": {
       "autoIncrement": true,
       "env": {
@@ -30,10 +20,29 @@
         "APP_VARIANT": "production",
         "APP_DOMAIN": "gosplitter.com"
       },
-      "channel": "production"
+      "channel": "production",
+      "android": {
+        "buildType": "app-bundle"
+      }
+    },
+    "apk": {
+      "extends": "production",
+      "distribution": "internal",
+      "channel": "apk",
+      "android": {
+        "buildType": "apk"
+      }
     }
   },
   "submit": {
-    "production": {}
+    "production": {
+      "ios": {
+        "ascAppId": "6846098796"
+      },
+      "android": {
+        "track": "internal",
+        "releaseStatus": "draft"
+      }
+    }
   }
 }

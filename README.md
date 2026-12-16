@@ -332,9 +332,13 @@ Gmail forwarding confirmation code is captured and displayed in the app.
 ```sh
 cd apps/mobile
 npx eas-cli init        # writes extra.eas.projectId → enables Expo push tokens
-npx eas-cli build -p ios --profile preview     # set EXPO_PUBLIC_API_URL in eas.json first
-npx eas-cli build -p android --profile preview
+npx eas-cli build -p ios --profile production --auto-submit   # → TestFlight
+npx eas-cli build -p android --profile production             # → .aab for Google Play
+npx eas-cli build -p android --profile apk                    # → installable APK (GitHub release)
 ```
+
+CI (`.github/workflows/release.yml`) does all of this on every push; see [PRODUCTION.md](PRODUCTION.md)
+for the store release process.
 
 ### 6. Optional: Workers AI fallback
 

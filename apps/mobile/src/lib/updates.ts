@@ -52,12 +52,18 @@ export const versionInfo = () => {
 }
 
 /**
- * A newer installable app on the GitHub release (the Android APK). Only native changes (new
- * permissions, libraries) need this; everything else arrives over the air. iOS updates come
- * through TestFlight / the App Store, so this is Android only.
+ * The APK downloaded from GitHub (channel `apk`; `preview` for APKs from before the stores).
+ * Store installs (channel `production`) get native updates from Play / the App Store only: Play
+ * doesn't allow an app to point people at another way of updating it.
+ */
+export const isSideloaded = () => Platform.OS === 'android' && (Updates.channel === 'apk' || Updates.channel === 'preview')
+
+/**
+ * A newer installable app on the GitHub release, for the sideloaded APK. Only native changes (new
+ * permissions, libraries) need this; everything else arrives over the air.
  */
 export const checkNativeUpdate = async (): Promise<{ version: string } | null> => {
-  if (Platform.OS !== 'android') return null
+  if (!isSideloaded()) return null
   try {
     const res = await fetch(RELEASES, { headers: { accept: 'application/vnd.github+json' } })
     if (!res.ok) return null

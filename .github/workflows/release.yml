@@ -1,13 +1,16 @@
-# Keeps the downloadable Android APK on the latest code.
+# Releases the app on every push to main that touches it.
 #
-# Every push to main that touches the app:
 #   1. If the native app changed (runtime fingerprint differs from the latest release), bump the
-#      patch version in app.json, commit + tag it, and make a new GitHub release. Installed apps see
-#      "Splitter x.y.z is out" in Me → App, and Orion / Obtainium pick it up.
-#   2. Publish the over-the-air update (preview + production channels), so installed apps update.
-#   3. Build a signed APK (EAS local build, keystore from EAS) and put it on the latest release as
-#      splitter.apk, so a fresh download is always current.
-name: Android APK
+#      patch version in app.json, commit + tag it, and make a new GitHub release.
+#   2. Publish the over-the-air update to the `production` branch. Every installed app reads it:
+#      store builds (channel `production`) and the GitHub APK (channel `apk`; old APKs `preview`)
+#      are all pointed at that branch in EAS, so one publish reaches everyone on that runtime.
+#   3. Native change only: start the store builds on EAS (production profile). iOS goes straight to
+#      TestFlight. Android goes to the Play internal track once the repo variable PLAY_SUBMIT=1 is
+#      set (needs the Play service account in EAS and the first upload done by hand).
+#   4. Build the signed APK (EAS local build) and put it on the latest release as splitter.apk, for
+#      people installing outside Play. Its Me → App screen offers new versions from GitHub.
+name: Release
 
 on:
   push:
@@ -16,12 +19,17 @@ on:
       - apps/mobile/**
       - packages/**
       - pnpm-lock.yaml
-      - .github/workflows/android-apk.yml
+      - .github/workflows/release.yml
   workflow_dispatch:
+    inputs:
+      store:
+        description: Also start store builds (TestFlight / Play) even without a native change
+        type: boolean
+        default: false
 
 # one at a time; a newer push waits and then builds the newest code
 concurrency:
-  group: android-apk
+  group: release
   cancel-in-progress: false
 
 permissions:
@@ -102,11 +110,19 @@ jobs:
         working-directory: apps/mobile
         run: |
           MSG=$(git log -1 --format=%s ${{ github.sha }})
-          for ch in preview production; do npx eas-cli@latest update --channel $ch --platform all --message "$MSG" --non-interactive; done
+          npx eas-cli@latest update --branch production --platform all --message "$MSG" --non-interactive
+
+      - name: Store builds (TestFlight, Play)
+        if: steps.rt.outputs.new == '1' || inputs.store
+        working-directory: apps/mobile
+        run: |
+          npx eas-cli@latest build -p ios --profile production --auto-submit --non-interactive --no-wait
+          if [ "${{ vars.PLAY_SUBMIT }}" = "1" ]; then SUBMIT=--auto-submit; else SUBMIT=; fi
+          npx eas-cli@latest build -p android --profile production $SUBMIT --non-interactive --no-wait
 
       - name: Build APK
         working-directory: apps/mobile
-        run: npx eas-cli@latest build -p android --profile preview --local --non-interactive --output /tmp/splitter.apk
+        run: npx eas-cli@latest build -p android --profile apk --local --non-interactive --output /tmp/splitter.apk
 
       - name: Publish to GitHub release
         run: |
@@ -115,7 +131,7 @@ jobs:
           cp /tmp/splitter.apk /tmp/splitter-$V.apk
           NOTES="Splitter $V for Android.
 
-          **[Download splitter.apk](https://github.com/regalstreak/splitter/releases/latest/download/splitter.apk)**, install it (allow installs from your browser). It updates itself over the air after that; a new release here means a native update, which the app offers under Me → App.
+          **[Download splitter.apk](https://github.com/regalstreak/splitter/releases/latest/download/splitter.apk)**, install it (allow installs from your browser). It updates itself over the air after that; a new release here means a native update, which the app offers under Me → App. (Installed from Google Play? Play updates it; you don't need this.)
 
           This APK is rebuilt on every change: latest build from \`$SHA\`, $WHEN."
           if [ "${{ steps.rt.outputs.new }}" = "1" ]; then
